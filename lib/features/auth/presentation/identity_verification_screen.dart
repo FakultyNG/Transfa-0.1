@@ -1,30 +1,39 @@
+import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:app_links/app_links.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:camera/camera.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image/image.dart' as image_lib;
 import 'dart:io';
 import 'dart:async';
 
 import '../../../core/constants/assets.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/error_messages.dart';
+import '../../../data/repositories/repositories.dart';
 import '../../pop-ups/faceShot/failedPopup.dart';
 import '../../pop-ups/faceShot/faceShotPopup.dart';
 import '../../pop-ups/faceShot/successPopup.dart';
+import 'bytid_liveness_screen.dart';
 
 List<CameraDescription>? cameras;
 
-class IdentityVerificationScreen extends StatefulWidget {
+class IdentityVerificationScreen extends ConsumerStatefulWidget {
   const IdentityVerificationScreen({super.key});
 
   @override
-  State<IdentityVerificationScreen> createState() =>
+  ConsumerState<IdentityVerificationScreen> createState() =>
       _IdentityVerificationScreenState();
 }
 
-class _IdentityVerificationScreenState extends State<IdentityVerificationScreen>
-    with SingleTickerProviderStateMixin {
+class _IdentityVerificationScreenState
+    extends ConsumerState<IdentityVerificationScreen>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _pulse = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 3),
@@ -36,12 +45,26 @@ class _IdentityVerificationScreenState extends State<IdentityVerificationScreen>
   bool _isVerifying = false;
   Timer? _captureTimer;
   CameraController? _cameraController;
+  Future<void>? _cameraInitialization;
   bool _isCameraInitialized = false;
+  int? _countdownRemaining;
+  StreamSubscription<Uri>? _deepLinkSubscription;
+  Timer? _livenessPollTimer;
+  String? _livenessSessionId;
+  String? _verifiedProfileImageUrl;
+  String? _profileImageBase64;
+  bool _isCheckingLiveness = false;
+  bool _livenessStarted = false;
+
+  bool get _usesLiveness =>
+      ref.read(registrationSessionProvider)?.selfieMode == 'bytid_liveness';
 
   @override
   void initState() {
     super.initState();
-    _initCamera();
+    WidgetsBinding.instance.addObserver(this);
+    _deepLinkSubscription = AppLinks().uriLinkStream.listen(_handleDeepLink);
+    _cameraInitialization = _initCamera();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _showFaceShotPopup();
     });
@@ -51,8 +74,20 @@ class _IdentityVerificationScreenState extends State<IdentityVerificationScreen>
   void dispose() {
     _pulse.dispose();
     _captureTimer?.cancel();
+    _livenessPollTimer?.cancel();
+    _deepLinkSubscription?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _cameraController?.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _usesLiveness &&
+        _livenessSessionId != null) {
+      _completeLiveness();
+    }
   }
 
   Future<void> _initCamera() async {
@@ -67,15 +102,36 @@ class _IdentityVerificationScreenState extends State<IdentityVerificationScreen>
 
     _cameraController = CameraController(
       frontCamera,
-      ResolutionPreset.medium,
+      ResolutionPreset.high,
       enableAudio: false,
+      imageFormatGroup: ImageFormatGroup.jpeg,
     );
 
     await _cameraController!.initialize();
+    await _configureCameraForFaceCapture(_cameraController!);
     if (mounted) {
       setState(() {
         _isCameraInitialized = true;
       });
+    }
+  }
+
+  Future<void> _configureCameraForFaceCapture(
+    CameraController controller,
+  ) async {
+    try {
+      await controller.lockCaptureOrientation(DeviceOrientation.portraitUp);
+    } on CameraException catch (error) {
+      debugPrint('Capture orientation is not supported: $error');
+    }
+    try {
+      await controller.setFlashMode(FlashMode.off);
+      await controller.setFocusMode(FocusMode.auto);
+      await controller.setExposureMode(ExposureMode.auto);
+      await controller.setFocusPoint(const Offset(0.5, 0.5));
+      await controller.setExposurePoint(const Offset(0.5, 0.5));
+    } on CameraException catch (error) {
+      debugPrint('Camera focus/exposure control is not supported: $error');
     }
   }
 
@@ -92,78 +148,335 @@ class _IdentityVerificationScreenState extends State<IdentityVerificationScreen>
     });
   }
 
+  Future<void> _startLiveness() async {
+    if (_livenessStarted || _isVerifying) return;
+    final session = ref.read(registrationSessionProvider);
+    if (session?.registrationToken == null || session?.kycReference == null) {
+      _showFailedPopup('KYC session expired. Start registration again.');
+      return;
+    }
+    if (_profileImageBase64 == null) {
+      _showFailedPopup(
+        'Take a profile photo before starting the live face check.',
+      );
+      return;
+    }
+    setState(() {
+      _livenessStarted = true;
+      _isVerifying = true;
+      _isCapturing = false;
+    });
+    try {
+      final liveness = await ref
+          .read(authRepositoryProvider)
+          .startBvnLiveness(
+            registrationToken: session!.registrationToken!,
+            kycReference: session.kycReference!,
+          );
+      _livenessSessionId = liveness.id;
+      if (!mounted) return;
+      final result = await Navigator.of(context).push<LivenessWebResult>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => BytidLivenessScreen(
+            sessionUrl: liveness.url,
+            sessionId: liveness.id,
+          ),
+        ),
+      );
+      if (!mounted) return;
+      if (result == null) {
+        setState(() {
+          _isVerifying = false;
+          _livenessStarted = false;
+        });
+        return;
+      }
+      _livenessPollTimer?.cancel();
+      _livenessPollTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+        _completeLiveness();
+      });
+      await _completeLiveness();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isVerifying = false;
+        _livenessStarted = false;
+      });
+      _showFailedPopup(userFacingError(error));
+    }
+  }
+
+  void _handleDeepLink(Uri uri) {
+    if (uri.scheme != 'transfa' ||
+        uri.host != 'kyc' ||
+        uri.path != '/liveness-complete') {
+      return;
+    }
+    final returnedId = uri.queryParameters['liveness_session_id'];
+    if (returnedId == null || returnedId != _livenessSessionId) return;
+    _completeLiveness();
+  }
+
+  Future<void> _completeLiveness() async {
+    if (_isCheckingLiveness || _livenessSessionId == null) return;
+    final session = ref.read(registrationSessionProvider);
+    if (session?.registrationToken == null || session?.kycReference == null) {
+      return;
+    }
+    _isCheckingLiveness = true;
+    try {
+      final status = await ref
+          .read(authRepositoryProvider)
+          .getBvnLivenessStatus(
+            registrationToken: session!.registrationToken!,
+            kycReference: session.kycReference!,
+            livenessSessionId: _livenessSessionId!,
+          );
+      if (!mounted) return;
+      if (status.status == 'pending') {
+        setState(() => _isVerifying = true);
+        return;
+      }
+      if (status.status != 'passed' || !status.usableForFaceMatch) {
+        _livenessPollTimer?.cancel();
+        setState(() => _isVerifying = false);
+        final details = status.reasons
+            .map((reason) => reason.replaceAll('_', ' '))
+            .join(', ');
+        _showFailedPopup(
+          details.isEmpty
+              ? 'The live face check ${status.status}. Please try again.'
+              : 'The live face check failed: $details.',
+        );
+        return;
+      }
+
+      final verification = await ref
+          .read(authRepositoryProvider)
+          .completeBvnLiveness(
+            registrationToken: session.registrationToken!,
+            kycReference: session.kycReference!,
+            livenessSessionId: _livenessSessionId!,
+            profileImageBase64: _profileImageBase64!,
+          );
+      if (!mounted) return;
+      if (verification.kycStatus == 'pending') {
+        setState(() => _isVerifying = true);
+        return;
+      }
+      _livenessPollTimer?.cancel();
+      setState(() => _isVerifying = false);
+      if (verification.isVerified && verification.livenessStatus == 'passed') {
+        _verifiedProfileImageUrl = verification.profileImageUrl;
+        _showSuccessPopup();
+      } else {
+        _showFailedPopup(
+          verification.faceMatchReason ??
+              _fallbackFailureMessage(verification.faceMatchStatus),
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
+    } finally {
+      _isCheckingLiveness = false;
+    }
+  }
+
   void _startAutoCapture() {
+    _captureTimer?.cancel();
+    final session = ref.read(registrationSessionProvider);
+    final countdownEnabled = session?.selfieCountdownEnabled ?? true;
+    final countdownSeconds = (session?.selfieCountdownSeconds ?? 5).clamp(
+      1,
+      10,
+    );
     setState(() {
       _isCapturing = true;
+      _countdownRemaining = countdownEnabled ? countdownSeconds : null;
     });
-    _captureTimer = Timer(const Duration(seconds: 2), () async {
-      await _captureFace();
+    if (!countdownEnabled) {
+      Future<void>.microtask(_captureFace);
+      return;
+    }
+    _captureTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      final remaining = _countdownRemaining ?? 1;
+      if (remaining <= 1) {
+        timer.cancel();
+        setState(() => _countdownRemaining = null);
+        _captureFace();
+      } else {
+        setState(() => _countdownRemaining = remaining - 1);
+      }
     });
   }
 
   Future<void> _captureFace() async {
-    if (_cameraController == null || !_cameraController!.value.isInitialized) {
-      setState(() {
-        _isCapturing = false;
-      });
-      return;
-    }
-
     try {
-      final XFile = await _cameraController!.takePicture();
-      final File image = File(XFile.path);
+      await _cameraInitialization;
+      if (_cameraController == null ||
+          !_cameraController!.value.isInitialized) {
+        if (mounted) setState(() => _isCapturing = false);
+        return;
+      }
+      final xFile = await _cameraController!.takePicture();
+      final File image = File(xFile.path);
 
+      if (!mounted) return;
       setState(() {
         _capturedFaceImage = image;
         _isFaceCaptured = true;
         _isCapturing = false;
         _isVerifying = true;
+        _countdownRemaining = null;
       });
 
       _captureTimer?.cancel();
 
-      // Simulate face verification (replace with actual API call)
-      await Future.delayed(const Duration(seconds: 2));
+      final session = ref.read(registrationSessionProvider);
+      if (session?.registrationToken == null || session?.kycReference == null) {
+        throw StateError('KYC session expired. Start registration again.');
+      }
+      final bytes = await _normalizedSelfieBytes(image);
+      final selfie = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+      if (_usesLiveness) {
+        _profileImageBase64 = selfie;
+        if (mounted) setState(() => _isVerifying = false);
+        await _startLiveness();
+        return;
+      }
+      final verification = await ref
+          .read(authRepositoryProvider)
+          .validateBvnSelfie(
+            registrationToken: session!.registrationToken!,
+            kycReference: session.kycReference!,
+            selfieImageBase64: selfie,
+          );
 
-      // For demo purposes, let's say verification succeeds
-      // You can add logic here to determine success/failure
-      final bool isSuccess = true; // Change to false for testing failed popup
-
+      if (!mounted) return;
       setState(() {
         _isVerifying = false;
       });
 
-      if (isSuccess) {
+      if (verification.isVerified) {
         _showSuccessPopup();
       } else {
-        _showFailedPopup();
+        _showFailedPopup(
+          verification.faceMatchReason ??
+              _fallbackFailureMessage(verification.faceMatchStatus),
+        );
       }
-    } catch (e) {
-      debugPrint('Error capturing face: $e');
+    } catch (error) {
+      debugPrint('Error capturing face: $error');
+      if (!mounted) return;
       setState(() {
         _isCapturing = false;
         _isVerifying = false;
       });
-      _showFailedPopup();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      _showFailedPopup(userFacingError(error));
     }
+  }
+
+  Future<List<int>> _normalizedSelfieBytes(File image) async {
+    final bytes = await image.readAsBytes();
+    final decoded = image_lib.decodeImage(bytes);
+    if (decoded == null) return bytes;
+
+    var normalized = image_lib.bakeOrientation(decoded);
+    const maximumSide = 1600;
+    if (normalized.width > maximumSide || normalized.height > maximumSide) {
+      if (normalized.width >= normalized.height) {
+        normalized = image_lib.copyResize(normalized, width: maximumSide);
+      } else {
+        normalized = image_lib.copyResize(normalized, height: maximumSide);
+      }
+    }
+    var encoded = image_lib.encodeJpg(normalized, quality: 92);
+    const uploadLimit = 1900 * 1024;
+    if (encoded.length > uploadLimit) {
+      if (normalized.width >= normalized.height && normalized.width > 1280) {
+        normalized = image_lib.copyResize(normalized, width: 1280);
+      } else if (normalized.height > 1280) {
+        normalized = image_lib.copyResize(normalized, height: 1280);
+      }
+      encoded = image_lib.encodeJpg(normalized, quality: 85);
+    }
+    return encoded;
+  }
+
+  String _fallbackFailureMessage(String? status) {
+    if (status == 'unavailable') {
+      return 'No usable face was found in the selfie or BVN record. Keep your full face visible in bright, even lighting and try again.';
+    }
+    return 'The selfie did not match the photograph held against this BVN. Remove glasses or face coverings, face the camera directly, and try again.';
   }
 
   void _showSuccessPopup() {
     showDialog(
       context: context,
-      barrierDismissible: false,
+      barrierDismissible: true,
       barrierColor: Colors.black.withValues(alpha: 0.5),
-      builder: (context) =>
-          SuccessPopup(capturedFaceImage: _capturedFaceImage!),
+      builder: (context) => SuccessPopup(
+        capturedFaceImage: _capturedFaceImage,
+        capturedFaceImageUrl: _verifiedProfileImageUrl,
+      ),
     );
   }
 
-  void _showFailedPopup() {
+  void _showFailedPopup(String message) {
     showDialog(
       context: context,
-      barrierDismissible: false,
+      barrierDismissible: true,
       barrierColor: Colors.black.withValues(alpha: 0.5),
-      builder: (context) => const FailedPopup(),
+      builder: (context) =>
+          FailedPopup(onTryAgain: _retryCapture, message: message),
+    );
+  }
+
+  void _retryCapture() {
+    _captureTimer?.cancel();
+    setState(() {
+      _capturedFaceImage = null;
+      _isFaceCaptured = false;
+      _isCapturing = false;
+      _isVerifying = false;
+      _countdownRemaining = null;
+      _livenessSessionId = null;
+      _verifiedProfileImageUrl = null;
+      _profileImageBase64 = null;
+      _livenessStarted = false;
+    });
+    _startAutoCapture();
+  }
+
+  Widget _buildCameraPreview() {
+    final controller = _cameraController!;
+    final previewSize = controller.value.previewSize;
+    if (previewSize == null) return const SizedBox.shrink();
+    return ClipOval(
+      child: SizedBox(
+        width: 250,
+        height: 250,
+        child: FittedBox(
+          fit: BoxFit.cover,
+          clipBehavior: Clip.hardEdge,
+          child: SizedBox(
+            width: previewSize.height,
+            height: previewSize.width,
+            child: CameraPreview(controller),
+          ),
+        ),
+      ),
     );
   }
 
@@ -184,7 +497,7 @@ class _IdentityVerificationScreenState extends State<IdentityVerificationScreen>
                     children: [
                       AnimatedBuilder(
                         animation: _pulse,
-                        builder: (_, __) => CustomPaint(
+                        builder: (_, _) => CustomPaint(
                           size: const Size(320, 320),
                           painter: _DottedFacePainter(
                             progress: _pulse.value,
@@ -192,29 +505,37 @@ class _IdentityVerificationScreenState extends State<IdentityVerificationScreen>
                           ),
                         ),
                       ),
-                      if (_isCapturing && _isCameraInitialized)
-                        ClipOval(
-                          child: Container(
-                            width: 250,
-                            height: 250,
-                            child: CameraPreview(_cameraController!),
-                          ),
+                      if (_isVerifying)
+                        const SizedBox(
+                          width: 250,
+                          height: 250,
+                          child: Center(child: CircularProgressIndicator()),
                         )
-                      // else if (_isVerifying)
-                      //   ClipOval(
-                      //     child: Container(
-                      //       width: 250,
-                      //       height: 250,
-                      //       decoration: BoxDecoration(
-                      //         color: Colors.black.withValues(alpha: 0.7),
-                      //       ),
-                      //       child: const Center(
-                      //         child: CircularProgressIndicator(
-                      //           color: Colors.white,
-                      //         ),
-                      //       ),
-                      //     ),
-                      //   )
+                      else if (_isCapturing && _isCameraInitialized)
+                        Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            _buildCameraPreview(),
+                            if (_countdownRemaining != null)
+                              Container(
+                                width: 72,
+                                height: 72,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.55),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Text(
+                                  '$_countdownRemaining',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 36,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        )
                       else if (_capturedFaceImage != null)
                         ClipOval(
                           child: Container(

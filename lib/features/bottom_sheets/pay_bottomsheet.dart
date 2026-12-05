@@ -1,13 +1,29 @@
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:local_auth/local_auth.dart';
+
 import '../../../core/constants/assets.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../data/mock_api/currency.dart';
 import '../../../shared/widgets/transfa_logo.dart';
-import '../../features/transfers/presentation/recipient_picker_screen.dart'; // adjust path if needed
+import '../../../data/models/bank.dart';
+import '../../../data/models/transaction.dart';
+import '../../../data/api/device_identity.dart';
+import '../../../data/repositories/repositories.dart';
+import '../../../core/utils/error_messages.dart';
+import '../transfers/presentation/transfer_state.dart';
+import '../transfers/presentation/choose_bank_screen.dart';
+import '../transfers/presentation/recipient_picker_screen.dart';
+import '../pop-ups/transfaDone_popup.dart';
+import '../../shared/widgets/bank_logo.dart';
+import '../transfers/presentation/receipt_screens.dart';
+import 'singleAccountSheet.dart';
 
 // ============================================================
 // PAY SHEET BOTTOM SHEET
@@ -20,7 +36,7 @@ import '../../features/transfers/presentation/recipient_picker_screen.dart'; // 
 // Summary, Touch to Confirm) is restored as a standalone fallback UI
 // and is untouched by that flow change.
 
-class PaySheet extends StatefulWidget {
+class PaySheet extends ConsumerStatefulWidget {
   final String amount;
   final AmountCurrency currency;
   final String memo;
@@ -35,50 +51,35 @@ class PaySheet extends StatefulWidget {
   });
 
   @override
-  State<PaySheet> createState() => _PaySheetState();
+  ConsumerState<PaySheet> createState() => _PaySheetState();
 }
 
-class _PaySheetState extends State<PaySheet> {
+class _PaySheetState extends ConsumerState<PaySheet> {
   final TextEditingController _memoController = TextEditingController();
+  final TextEditingController _accountController = TextEditingController();
 
   // Selected recipient data - updated from navigation
   String _selectedAccountNumber = '';
   String _selectedBank = '';
-  String _selectedBankLogo = '';
-  Color? _selectedBankGradient1;
-  Color? _selectedBankGradient2;
+  final String _selectedBankLogo = '';
+  final Color? _selectedBankGradient1 = null;
+  final Color? _selectedBankGradient2 = null;
   String _selectedRecipientName = '';
   String? _selectedRecipientImage;
 
-  // Mock data - replace with actual API calls
-  final double _userBalance = 50000000.00;
-  final double _transactionFee = 1000.00;
-
-  // Default recipient data (fallback)
-  final String _defaultRecipientName = 'Magic Payma';
-  final String _defaultAccountNumber = '207 922 3313';
-  final String _defaultBankName = 'OPay';
-  final String? _defaultRecipientImage = Assets.magic;
-
-  // Getters for current values
-  String get _currentRecipientName => _selectedRecipientName.isNotEmpty
-      ? _selectedRecipientName
-      : _defaultRecipientName;
-
-  String get _currentAccountNumber => _selectedAccountNumber.isNotEmpty
-      ? _selectedAccountNumber
-      : _defaultAccountNumber;
-
-  String get _currentBankName =>
-      _selectedBank.isNotEmpty ? _selectedBank : _defaultBankName;
-
-  String get _currentRecipientImage =>
-      _selectedRecipientImage ?? _defaultRecipientImage!;
+  Bank? _selectedBankModel;
+  List<BankSuggestion> _suggestions = const [];
+  TransferQuote? _quote;
+  bool _loading = false;
+  bool _accountSheetOpen = false;
+  String? _lastSuggestedAccount;
 
   double get _totalAmount {
     final amount = double.tryParse(widget.amount.replaceAll(',', '')) ?? 0;
-    return amount + _transactionFee;
+    return _quote?.total ?? amount;
   }
+
+  double get _transactionFee => _quote?.fee ?? 0;
 
   @override
   void initState() {
@@ -89,6 +90,7 @@ class _PaySheetState extends State<PaySheet> {
   @override
   void dispose() {
     _memoController.dispose();
+    _accountController.dispose();
     super.dispose();
   }
 
@@ -96,18 +98,317 @@ class _PaySheetState extends State<PaySheet> {
     widget.onMemoChanged(value);
   }
 
-  // Opens the recipient picker. Recipient selection itself now closes
-  // this sheet and opens the next one directly — this method just
-  // hands off the amount/currency/memo the picker needs to carry
-  // forward.
-  void _goToRecipientPicker() {
-    context.push(
+  Future<void> _accountChanged(String value) async {
+    final account = value.replaceAll(RegExp(r'\D'), '');
+    setState(() {
+      _selectedAccountNumber = account;
+      _selectedRecipientName = '';
+      _selectedBank = '';
+      _selectedBankModel = null;
+      _quote = null;
+    });
+    if (account.length != 10) {
+      _lastSuggestedAccount = null;
+      if (_suggestions.isNotEmpty) setState(() => _suggestions = const []);
+      return;
+    }
+    if (_lastSuggestedAccount == account) return;
+    _lastSuggestedAccount = account;
+    await _chooseLiveBank(accountNumber: account);
+  }
+
+  Future<void> _chooseLiveBank({String? accountNumber}) async {
+    try {
+      final result = await context.push<Map<String, dynamic>>(
+        Routes.chooseBank,
+        extra: ChooseBankArgs(
+          suggestions: _suggestions,
+          accountNumber: accountNumber ?? _selectedAccountNumber,
+        ),
+      );
+      if (result == null || !mounted) return;
+      final code = result['code']?.toString() ?? '';
+      final name = result['name']?.toString() ?? '';
+      if (code.isEmpty || name.isEmpty) return;
+      final bank = Bank(code: code, name: name);
+      setState(() {
+        _selectedBankModel = bank;
+        _selectedBank = bank.name;
+        _quote = null;
+      });
+      if (_selectedAccountNumber.length == 10) await _loadQuote();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      }
+    }
+  }
+
+  Future<void> _chooseRecipient() async {
+    final result = await context.push<RecipientPickerResult>(
       Routes.recipientPick,
       extra: RecipientPickerArgs(
         amount: widget.amount,
         currency: widget.currency,
         memo: _memoController.text,
         onMemoChanged: widget.onMemoChanged,
+      ),
+    );
+    if (result == null || !mounted) return;
+    _accountController.text = result.accountNumber;
+    setState(() {
+      _selectedAccountNumber = result.accountNumber;
+      _selectedBank = result.bankName;
+      _selectedBankModel = Bank(code: result.bankCode, name: result.bankName);
+      _selectedRecipientName = result.name;
+      _selectedRecipientImage = result.imageUrl;
+      _suggestions = const [];
+      _quote = null;
+    });
+    await _loadQuote();
+  }
+
+  Future<void> _loadQuote({bool showResolvedSheet = true}) async {
+    final bank = _selectedBankModel;
+    final amount = double.tryParse(widget.amount.replaceAll(',', '')) ?? 0;
+    if (bank == null || _selectedAccountNumber.length != 10 || amount <= 0) {
+      return;
+    }
+    setState(() => _loading = true);
+    try {
+      final repository = ref.read(transferRepositoryProvider);
+      final resolvedFuture = repository.resolveAccount(
+        bankCode: bank.code,
+        accountNumber: _selectedAccountNumber,
+      );
+      final quoteFuture = repository.quoteNgn(
+        amount: amount,
+        bankCode: bank.code,
+        accountNumber: _selectedAccountNumber,
+        narration: _memoController.text.trim().isEmpty
+            ? 'TF Transfer'
+            : _memoController.text.trim(),
+      );
+      final walletFuture = ref
+          .read(walletProvider.future)
+          .then<double?>(
+            (wallet) => wallet.ngnBalance,
+            onError: (_, _) => null,
+          );
+      final resolved = await resolvedFuture;
+      final quote = await quoteFuture;
+      final walletBalance = await walletFuture;
+      if (!mounted) return;
+      setState(() {
+        _selectedRecipientName = resolved.accountName;
+        _selectedRecipientImage = resolved.transfaUserMatched
+            ? resolved.profileImageUrl
+            : null;
+        _selectedAccountNumber = resolved.accountNumber;
+        _selectedBank = resolved.bankName;
+        _selectedBankModel = Bank(
+          code: resolved.bankCode,
+          name: resolved.bankName,
+        );
+        _quote = quote;
+      });
+      if (showResolvedSheet) {
+        // Account lookup is complete. Clear the lookup loading state before
+        // opening the confirmation sheet so its confirm action can proceed
+        // directly into biometric/passcode authorization.
+        setState(() => _loading = false);
+        await _showResolvedAccountSheet(resolved, quote, walletBalance);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _confirmTransfer() async {
+    if (_quote == null) await _loadQuote(showResolvedSheet: false);
+    if (!mounted || _quote == null || _selectedBankModel == null) return;
+    await _authorizeAndConfirm();
+  }
+
+  Future<void> _showResolvedAccountSheet(
+    ResolvedBankAccount resolved,
+    TransferQuote quote,
+    double? walletBalance,
+  ) async {
+    if (_accountSheetOpen || !mounted) return;
+    _accountSheetOpen = true;
+    final confirm = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(45)),
+      ),
+      builder: (sheetContext) => SingleAccountSheet(
+        amount: widget.amount,
+        currencySymbol: widget.currency.symbol,
+        memo: _memoController.text,
+        recipientName: resolved.accountName,
+        recipientImageUrl: resolved.transfaUserMatched
+            ? resolved.profileImageUrl
+            : null,
+        accountNumber: resolved.accountNumber,
+        bankName: resolved.bankName,
+        bankCode: resolved.bankCode,
+        userBalance: walletBalance,
+        transactionFee: quote.fee,
+        totalAmount: quote.total,
+        allowBankChange: false,
+        onMemoChanged: (value) {
+          _memoController.text = value;
+          widget.onMemoChanged(value);
+        },
+        onConfirm: () => Navigator.pop(sheetContext, true),
+      ),
+    );
+    _accountSheetOpen = false;
+    if (confirm == true && mounted) await _authorizeAndConfirm();
+  }
+
+  TransferDraft? _prepareTransferDraft() {
+    if (_quote == null || _selectedBankModel == null) return null;
+    final amount = double.tryParse(widget.amount.replaceAll(',', '')) ?? 0;
+    final draft = TransferDraft(
+      currency: TxCurrency.ngn,
+      amount: amount,
+      recipientName: _selectedRecipientName,
+      recipientAccount: _selectedAccountNumber,
+      bankName: _selectedBank,
+      bankCode: _selectedBankModel!.code,
+      memo: _memoController.text.trim(),
+      quote: _quote,
+    );
+    ref.read(transferDraftProvider.notifier).state = draft;
+    return draft;
+  }
+
+  Future<void> _authorizeAndConfirm() async {
+    if (_loading) return;
+    final draft = _prepareTransferDraft();
+    if (draft == null) return;
+
+    setState(() => _loading = true);
+    String? biometricDeviceId;
+    try {
+      final deviceId = await DeviceIdentity().getOrCreate();
+      final serverStatus = await ref
+          .read(deviceFeaturesRepositoryProvider)
+          .biometricStatus();
+      final localAuth = LocalAuthentication();
+      final available = await localAuth.canCheckBiometrics;
+      if (serverStatus.enabled && available) {
+        final authenticated = await localAuth.authenticate(
+          localizedReason: 'Authorize this Transfa payment',
+          biometricOnly: true,
+        );
+        if (authenticated) biometricDeviceId = deviceId;
+      }
+    } catch (_) {
+      // Unavailable or cancelled device authentication uses passcode instead.
+    }
+
+    if (!mounted) return;
+    if (biometricDeviceId == null) {
+      setState(() => _loading = false);
+      final passcode = await context.push<String>(Routes.payPasscode);
+      if (!mounted || passcode == null) return;
+      setState(() => _loading = true);
+      await _submitTransfer(draft, passcode: passcode);
+    } else {
+      await _submitTransfer(draft, biometricDeviceId: biometricDeviceId);
+    }
+  }
+
+  Future<void> _submitTransfer(
+    TransferDraft draft, {
+    String? passcode,
+    String? biometricDeviceId,
+  }) async {
+    try {
+      final transaction = await ref
+          .read(transferRepositoryProvider)
+          .confirm(
+            quote: draft.quote!,
+            passcode: passcode,
+            biometricDeviceId: biometricDeviceId,
+            recipientName: draft.recipientName!,
+            recipientAccount: draft.recipientAccount,
+            bankName: draft.bankName,
+            memo: draft.memo,
+          );
+      ref.invalidate(walletProvider);
+      ref.invalidate(transactionsProvider);
+      if (mounted) await _openTransferReceipt(transaction, draft);
+    } catch (error) {
+      if (!mounted) return;
+      final quote = draft.quote!;
+      final failed = AppTransaction(
+        id: quote.quoteId,
+        type: TxType.debit,
+        status: TxStatus.failed,
+        currency: quote.currency,
+        amount: quote.amount,
+        fee: quote.fee,
+        totalDebit: quote.total,
+        counterpartyName: draft.recipientName ?? 'Recipient',
+        counterpartyAccount: draft.recipientAccount,
+        bankName: draft.bankName,
+        memo: draft.memo,
+        createdAt: DateTime.now(),
+      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      await _openTransferReceipt(failed, draft);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _openTransferReceipt(
+    AppTransaction transaction,
+    TransferDraft draft,
+  ) async {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    if (transaction.status == TxStatus.success) {
+      await showDialog<void>(
+        context: context,
+        useRootNavigator: true,
+        barrierDismissible: false,
+        barrierColor: Colors.black.withValues(alpha: 0.6),
+        builder: (_) => TransfaDonePopup(
+          userName: draft.recipientName ?? transaction.counterpartyName,
+          userImageUrl: _selectedRecipientImage,
+          navigateToReceipt: false,
+        ),
+      );
+    }
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    ref.read(transferDraftProvider.notifier).state = const TransferDraft();
+    await navigator.push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => TransferReceiptScreen(
+          transaction: transaction,
+          recipientName: draft.recipientName ?? transaction.counterpartyName,
+          accountNumber:
+              draft.recipientAccount ?? transaction.counterpartyAccount ?? '—',
+          bankName: draft.bankName ?? transaction.bankName ?? '—',
+          memo: draft.memo ?? transaction.memo ?? '',
+        ),
       ),
     );
   }
@@ -118,11 +419,13 @@ class _PaySheetState extends State<PaySheet> {
         _selectedRecipientImage!.isNotEmpty) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(35),
-        child: Image.asset(
+        child: Image.network(
           _selectedRecipientImage!,
           width: 30,
           height: 30,
           fit: BoxFit.cover,
+          errorBuilder: (_, _, _) =>
+              SvgPicture.asset(Assets.contacts, width: 26, height: 26),
         ),
       );
     } else {
@@ -254,7 +557,7 @@ class _PaySheetState extends State<PaySheet> {
       height: (MediaQuery.of(context).size.height * 0.7),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFFFCFCFB).withOpacity(0.5),
+        color: const Color(0xFFFCFCFB).withValues(alpha: 0.5),
         borderRadius: const BorderRadius.only(
           topLeft: Radius.circular(45),
           topRight: Radius.circular(45),
@@ -305,7 +608,9 @@ class _PaySheetState extends State<PaySheet> {
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFCFCFB).withOpacity(0.1),
+                            color: const Color(
+                              0xFFFCFCFB,
+                            ).withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(35),
                           ),
                           alignment: Alignment.center,
@@ -331,46 +636,55 @@ class _PaySheetState extends State<PaySheet> {
                         // the recipient picker, which routes straight
                         // into the next sheet on selection instead of
                         // returning a result here.
-                        GestureDetector(
-                          onTap: _goToRecipientPicker,
-                          child: Container(
-                            height: 62,
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFCFCFB),
-                              borderRadius: BorderRadius.circular(35),
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                const Text(
-                                  'To:',
-                                  style: TextStyle(
+                        Container(
+                          height: 62,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFCFCFB),
+                            borderRadius: BorderRadius.circular(35),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              const Text(
+                                'To:',
+                                style: TextStyle(
+                                  fontFamily: 'Roboto',
+                                  fontWeight: FontWeight.w400,
+                                  fontSize: 17,
+                                  letterSpacing: 0.02,
+                                  color: Color(0xFF8A8A8C),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: TextField(
+                                  controller: _accountController,
+                                  keyboardType: TextInputType.number,
+                                  maxLength: 10,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                  onChanged: _accountChanged,
+                                  style: const TextStyle(
                                     fontFamily: 'Roboto',
                                     fontWeight: FontWeight.w400,
                                     fontSize: 17,
                                     letterSpacing: 0.02,
-                                    color: Color(0xFF8A8A8C),
+                                    color: Colors.black,
+                                  ),
+                                  decoration: InputDecoration(
+                                    counterText: '',
+                                    hintText: 'Account number...',
+                                    border: InputBorder.none,
+                                    isDense: true,
                                   ),
                                 ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    _selectedAccountNumber.isEmpty
-                                        ? 'Account number...'
-                                        : _selectedAccountNumber,
-                                    style: TextStyle(
-                                      fontFamily: 'Roboto',
-                                      fontWeight: FontWeight.w400,
-                                      fontSize: 17,
-                                      letterSpacing: 0.02,
-                                      color: _selectedAccountNumber.isEmpty
-                                          ? const Color(0xFF8A8A8C)
-                                          : Colors.black,
-                                    ),
-                                  ),
-                                ),
-                                Container(
+                              ),
+                              GestureDetector(
+                                key: const Key('pay-sheet-recipient-picker'),
+                                onTap: _chooseRecipient,
+                                child: Container(
                                   width: 30,
                                   height: 30,
                                   decoration: BoxDecoration(
@@ -387,8 +701,8 @@ class _PaySheetState extends State<PaySheet> {
                                   alignment: Alignment.center,
                                   child: _getAccountIcon(),
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
                         const SizedBox(height: 20),
@@ -398,20 +712,7 @@ class _PaySheetState extends State<PaySheet> {
                         // bank choice for the active flow now happens
                         // inside SingleAccountSheet instead.
                         GestureDetector(
-                          onTap: () async {
-                            final result = await context
-                                .push<Map<String, dynamic>>(Routes.chooseBank);
-                            if (result != null && mounted) {
-                              setState(() {
-                                _selectedBank = result['name'] ?? '';
-                                _selectedBankLogo = result['logo'] ?? '';
-                                _selectedBankGradient1 =
-                                    result['gradientColor1'];
-                                _selectedBankGradient2 =
-                                    result['gradientColor2'];
-                              });
-                            }
-                          },
+                          onTap: _chooseLiveBank,
                           child: Container(
                             height: 62,
                             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -422,34 +723,41 @@ class _PaySheetState extends State<PaySheet> {
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                                Container(
-                                  width: 30,
-                                  height: 30,
-                                  decoration: BoxDecoration(
-                                    gradient: _selectedBank.isNotEmpty
-                                        ? LinearGradient(
-                                            begin: Alignment.topCenter,
-                                            end: Alignment.bottomCenter,
-                                            colors: [
-                                              _selectedBankGradient1 ??
-                                                  const Color(0xFFFFFFFF),
-                                              _selectedBankGradient2 ??
-                                                  const Color(0xFFFFFFFF),
-                                            ],
-                                          )
-                                        : const LinearGradient(
-                                            begin: Alignment.topCenter,
-                                            end: Alignment.bottomCenter,
-                                            colors: [
-                                              Color(0xFF07B826),
-                                              Color(0xFF4EE659),
-                                            ],
-                                          ),
-                                    borderRadius: BorderRadius.circular(35),
+                                if (_selectedBank.isNotEmpty)
+                                  BankLogo(
+                                    bankName: _selectedBank,
+                                    bankCode: _selectedBankModel?.code,
+                                    size: 30,
+                                  )
+                                else
+                                  Container(
+                                    width: 30,
+                                    height: 30,
+                                    decoration: BoxDecoration(
+                                      gradient: _selectedBank.isNotEmpty
+                                          ? LinearGradient(
+                                              begin: Alignment.topCenter,
+                                              end: Alignment.bottomCenter,
+                                              colors: [
+                                                _selectedBankGradient1 ??
+                                                    const Color(0xFFFFFFFF),
+                                                _selectedBankGradient2 ??
+                                                    const Color(0xFFFFFFFF),
+                                              ],
+                                            )
+                                          : const LinearGradient(
+                                              begin: Alignment.topCenter,
+                                              end: Alignment.bottomCenter,
+                                              colors: [
+                                                Color(0xFF07B826),
+                                                Color(0xFF4EE659),
+                                              ],
+                                            ),
+                                      borderRadius: BorderRadius.circular(35),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: _getBankIcon(),
                                   ),
-                                  alignment: Alignment.center,
-                                  child: _getBankIcon(),
-                                ),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
@@ -526,7 +834,7 @@ class _PaySheetState extends State<PaySheet> {
                         ),
                         const SizedBox(height: 20),
 
-                        // Memo Field — icon and text share the same
+                        // Message field — icon and text share the same
                         // vertical center via textAlignVertical.
                         Container(
                           height: 62,
@@ -562,7 +870,8 @@ class _PaySheetState extends State<PaySheet> {
                                       color: Colors.black,
                                     ),
                                     decoration: const InputDecoration(
-                                      hintText: "Memo: What's the money for?",
+                                      hintText:
+                                          "Message: What's the money for?",
                                       hintStyle: TextStyle(
                                         fontFamily: 'Roboto',
                                         fontWeight: FontWeight.w400,
@@ -610,7 +919,7 @@ class _PaySheetState extends State<PaySheet> {
                                     children: [
                                       TextSpan(
                                         text:
-                                            '${widget.currency.symbol}${_userBalance.toStringAsFixed(0)}',
+                                            '${widget.currency.symbol}${(ref.watch(walletProvider).valueOrNull?.ngnBalance ?? 0).toStringAsFixed(0)}',
                                         style: AppTypography.body.copyWith(
                                           color: Colors.grey,
                                           fontSize: 17,
@@ -709,7 +1018,7 @@ class _PaySheetState extends State<PaySheet> {
 
                         // Pay Bubble - Touch to Confirm
                         GestureDetector(
-                          onTap: _goToRecipientPicker,
+                          onTap: _loading ? null : _confirmTransfer,
                           child: Container(
                             width: double.infinity,
                             height: 150,
@@ -722,7 +1031,9 @@ class _PaySheetState extends State<PaySheet> {
                                   height: 58,
                                   decoration: BoxDecoration(
                                     border: Border.all(
-                                      color: Colors.black.withOpacity(0.3),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.3,
+                                      ),
                                       width: 3,
                                     ),
                                     borderRadius: BorderRadius.circular(58),

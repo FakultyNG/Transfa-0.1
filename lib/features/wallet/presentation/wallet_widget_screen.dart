@@ -1,4 +1,5 @@
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
@@ -8,7 +9,6 @@ import '../../../core/constants/assets.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/wallpaper_scaffold.dart';
-import '../../../shared/widgets/transfa_logo.dart';
 
 /// "Wallet / For everything you do" — the iOS-widget-style frosted card
 /// shown on the home/lock screen surface. Distinct from the full Wallet
@@ -48,7 +48,7 @@ class WalletWidgetScreen extends StatelessWidget {
 
             // 1. Frosted Wallet widget card.
             GestureDetector(
-              // onTap: () => context.push(Routes.wallet),
+              onTap: () {},
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(32),
                 child: BackdropFilter(
@@ -133,7 +133,7 @@ class WalletWidgetScreen extends StatelessWidget {
                   onTap: () => _showComingSoonPopup(
                     context,
                     'Easter Egg',
-                    'You got 7 Days of Reeplay. Share content when available on Transfa.',
+                    'You got 7 Days of Reeplay. Share photos when Reeplay is available on Transfa.',
                   ),
                 ),
               ],
@@ -168,27 +168,28 @@ class _AppIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final icon = label == 'Reeplay'
+        ? Container(
+            width: 60,
+            height: 60,
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFFFFF),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            padding: const EdgeInsets.all(15),
+            child: Image.asset(asset, fit: BoxFit.contain),
+          )
+        : SizedBox(
+            width: 60,
+            height: 60,
+            child: Image.asset(asset, fit: BoxFit.contain),
+          );
     return GestureDetector(
       onTap: onTap,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          label == 'Reeplay'
-              ? Container(
-                  width: 60,
-                  height: 60,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFFFFF),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  padding: const EdgeInsets.all(15),
-                  child: Image.asset(asset, fit: BoxFit.contain),
-                )
-              : SizedBox(
-                  width: 60,
-                  height: 60,
-                  child: Image.asset(asset, fit: BoxFit.contain),
-                ),
+          icon,
           const SizedBox(height: 6),
           Text(
             label,

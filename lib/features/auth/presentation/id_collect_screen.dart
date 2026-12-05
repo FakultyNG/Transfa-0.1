@@ -1,15 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import 'dart:ui' show ImageFilter;
+
 import '../../../core/constants/assets.dart';
 import '../../../shared/widgets/pill_button.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/error_messages.dart';
+import '../../../data/api/api_exception.dart';
+import '../../../data/models/auth.dart';
+import '../../../data/repositories/repositories.dart';
 import '../../../shared/widgets/glass_card.dart';
+import '../../../shared/widgets/pressable_scale.dart';
 import '../../../features/pop-ups/transfaBankPrivacy_popup.dart';
+import '../../../features/pop-ups/transfaDone_popup.dart';
+import 'verify_nin_screen.dart';
 
 class IdCollectScreen extends StatefulWidget {
   final WidgetBuilder iconBuilder;
@@ -46,7 +56,7 @@ class _IdCollectScreenState extends State<IdCollectScreen> {
     showDialog(
       context: context,
       barrierDismissible: true,
-      barrierColor: Colors.black.withOpacity(0.5),
+      barrierColor: Colors.black.withValues(alpha: 0.5),
       builder: (context) => TransfaBankPrivacyPopup(),
     );
   }
@@ -273,32 +283,34 @@ class _RedContinue extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 60,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [AppColors.primaryLight, AppColors.primary],
-          ),
-          borderRadius: BorderRadius.circular(40),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.28),
-              blurRadius: 14,
-              offset: const Offset(0, 6),
+    return PressableScale(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 60,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [AppColors.primaryLight, AppColors.primary],
             ),
-          ],
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          'Verify',
-          style: AppTypography.subheading.copyWith(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
+            borderRadius: BorderRadius.circular(40),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.primary.withValues(alpha: 0.28),
+                blurRadius: 14,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            'Verify',
+            style: AppTypography.subheading.copyWith(
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),
@@ -353,17 +365,19 @@ Future<void> showIdVerificationPopup(
   required VoidCallback onConfirm,
   required String idType,
   required String formattedNumber,
+  BvnVerification? verification,
 }) {
   return showGeneralDialog(
     context: context,
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     transitionDuration: const Duration(milliseconds: 400),
-    pageBuilder: (_, __, ___) => _IdVerificationModalContent(
+    pageBuilder: (_, _, _) => _IdVerificationModalContent(
       enteredNumber: enteredNumber,
       onConfirm: onConfirm,
       idType: idType,
       formattedNumber: formattedNumber,
+      verification: verification,
     ),
     transitionBuilder: (context, animation, secondaryAnimation, child) {
       const begin = Offset(0, 1);
@@ -390,12 +404,14 @@ class _IdVerificationModalContent extends StatelessWidget {
   final VoidCallback onConfirm;
   final String idType;
   final String formattedNumber;
+  final BvnVerification? verification;
 
   const _IdVerificationModalContent({
     required this.enteredNumber,
     required this.onConfirm,
     required this.idType,
     required this.formattedNumber,
+    this.verification,
   });
 
   @override
@@ -454,7 +470,9 @@ class _IdVerificationModalContent extends StatelessWidget {
                         ),
                         const SizedBox(height: 10.0),
                         Text(
-                          'Barry Bontulipo',
+                          verification?.fullName.isNotEmpty == true
+                              ? verification!.fullName
+                              : 'Name not provided',
                           style: AppTypography.displayMedium.copyWith(
                             fontWeight: FontWeight.w800,
                             fontSize: 28,
@@ -478,16 +496,23 @@ class _IdVerificationModalContent extends StatelessWidget {
                           ),
                           child: Row(
                             children: [
-                              SvgPicture.asset(
-                                Assets.Nigerian_Flag,
-                                width: 24,
-                                height: 24,
-                                fit: BoxFit.contain,
-                              ),
+                              if (_isNigerian(verification?.country))
+                                SvgPicture.asset(
+                                  Assets.Nigerian_Flag,
+                                  width: 24,
+                                  height: 24,
+                                  fit: BoxFit.contain,
+                                )
+                              else
+                                const Icon(
+                                  Icons.public,
+                                  size: 24,
+                                  color: Color(0xFF6B7A8A),
+                                ),
                               const SizedBox(width: 8),
-                              const Text(
-                                'Nigerian',
-                                style: TextStyle(
+                              Text(
+                                verification?.country ?? 'Country not provided',
+                                style: const TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.w600,
                                   letterSpacing: 0.8,
@@ -501,6 +526,7 @@ class _IdVerificationModalContent extends StatelessWidget {
                         _StatusSummaryCard(
                           idNumber: formattedNumber,
                           idType: idType,
+                          dateOfBirth: verification?.dateOfBirth,
                         ),
                         const SizedBox(height: 20.0),
                         PillButton(
@@ -521,9 +547,16 @@ class _IdVerificationModalContent extends StatelessWidget {
       ),
     );
   }
+
+  bool _isNigerian(String? country) {
+    final normalized = country?.trim().toLowerCase();
+    return normalized == 'nigeria' ||
+        normalized == 'nigerian' ||
+        normalized == 'ng';
+  }
 }
 
-class AddBvnScreen extends StatelessWidget {
+class AddBvnScreen extends ConsumerWidget {
   const AddBvnScreen({super.key});
 
   String _formatIdNumber(String number) {
@@ -532,7 +565,7 @@ class AddBvnScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return IdCollectScreen(
       iconBuilder: (_) => Container(
         decoration: BoxDecoration(
@@ -554,31 +587,66 @@ class AddBvnScreen extends StatelessWidget {
           'Earn money across Nigeria and\naccess banking & capital services.',
       placeholder: '2342 7699 875',
       footerLookupLabel: 'My BVN',
-      onContinue: (enteredNumber) {
-        showIdVerificationPopup(
-          context,
-          enteredNumber: enteredNumber,
-          formattedNumber: _formatIdNumber(enteredNumber),
-          idType: 'BVN',
-          onConfirm: () {
-            context.push(Routes.identityVerification);
-          },
-        );
+      onContinue: (enteredNumber) async {
+        final session = ref.read(registrationSessionProvider);
+        if (session?.registrationToken == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Registration session expired.')),
+          );
+          return;
+        }
+        try {
+          final verification = await ref
+              .read(authRepositoryProvider)
+              .verifyBvn(
+                registrationToken: session!.registrationToken!,
+                bvn: enteredNumber,
+              );
+          final cashDropConfig = await ref
+              .read(deviceFeaturesRepositoryProvider)
+              .cashDropConfig();
+          if (!verification.bvnVerified || verification.fullName.isEmpty) {
+            throw StateError(
+              'BVN lookup did not return the required identity details.',
+            );
+          }
+          ref.read(registrationSessionProvider.notifier).state = session
+              .copyWith(
+                kycReference: verification.kycReference,
+                bvnVerified: verification.bvnVerified,
+                selfieCountdownEnabled: cashDropConfig.selfieCountdownEnabled,
+                selfieCountdownSeconds: cashDropConfig.selfieCountdownSeconds,
+                selfieMode: cashDropConfig.kycSelfieMode,
+              );
+          if (!context.mounted) return;
+          await showIdVerificationPopup(
+            context,
+            enteredNumber: enteredNumber,
+            formattedNumber: _formatIdNumber(enteredNumber),
+            idType: 'BVN',
+            verification: verification,
+            onConfirm: () => context.push(
+              cashDropConfig.kycSelfieRequired
+                  ? Routes.identityVerification
+                  : Routes.createPin,
+            ),
+          );
+        } catch (error) {
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
+        }
       },
     );
   }
 }
 
-class AddNinScreen extends StatelessWidget {
+class AddNinScreen extends ConsumerWidget {
   const AddNinScreen({super.key});
 
-  String _formatIdNumber(String number) {
-    if (number.length != 11) return number;
-    return '${number.substring(0, 4)} ${number.substring(4, 8)} ${number.substring(8)}';
-  }
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return IdCollectScreen(
       iconBuilder: (_) => Container(
         decoration: BoxDecoration(
@@ -600,19 +668,59 @@ class AddNinScreen extends StatelessWidget {
           'Earn money across Nigeria and\naccess banking & capital services.',
       placeholder: '2342 7699 875',
       footerLookupLabel: 'My NIN',
-      onContinue: (enteredNumber) {
-        showIdVerificationPopup(
-          context,
-          enteredNumber: enteredNumber,
-          formattedNumber: _formatIdNumber(enteredNumber),
-          idType: 'NIN',
-          onConfirm: () {
-            context.push(Routes.identityVerification);
-          },
-        );
+      onContinue: (enteredNumber) async {
+        try {
+          final result = await ref
+              .read(authRepositoryProvider)
+              .verifyNin(enteredNumber);
+          if (result['otpRequired'] == true) {
+            if (!context.mounted) return;
+            final verified = await context.push<bool>(
+              Routes.verifyNin,
+              extra: NinOtpArgs(
+                otpReference: result['otpReference'].toString(),
+                maskedPhone: result['maskedPhone']?.toString() ?? 'your number',
+              ),
+            );
+            if (verified != true || !context.mounted) return;
+          }
+          ref.invalidate(profileProvider);
+          if (!context.mounted) return;
+          final profile = ref.read(currentUserProvider);
+          await showDialog<void>(
+            context: context,
+            barrierDismissible: true,
+            barrierColor: Colors.black.withValues(alpha: 0.6),
+            builder: (_) => TransfaDonePopup(
+              userName: profile?.fullName ?? 'Transfa user',
+              userImageUrl:
+                  result['profileImageUrl']?.toString() ?? profile?.avatarUrl,
+              navigateToReceipt: false,
+              onClose: () {
+                if (context.mounted) context.go(Routes.limits);
+              },
+            ),
+          );
+        } catch (error) {
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
+          if (_ninSupportRequired(error)) {
+            context.go(
+              Routes.supportChat,
+              extra: 'I need help upgrading my limit to captain tier',
+            );
+          }
+        }
       },
     );
   }
+}
+
+bool _ninSupportRequired(Object error) {
+  if (error is! ApiException || error.details is! Map) return false;
+  return (error.details as Map)['supportRequired'] == true;
 }
 
 class _SummaryRow extends StatelessWidget {
@@ -664,8 +772,13 @@ class _SummaryRow extends StatelessWidget {
 class _StatusSummaryCard extends StatelessWidget {
   final String idNumber;
   final String idType;
+  final String? dateOfBirth;
 
-  const _StatusSummaryCard({required this.idNumber, required this.idType});
+  const _StatusSummaryCard({
+    required this.idNumber,
+    required this.idType,
+    this.dateOfBirth,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -681,9 +794,9 @@ class _StatusSummaryCard extends StatelessWidget {
             label: 'Born',
             icon: Assets.birthdayCake,
             labelBold: true,
-            value: const Text(
-              "Friday, December 10",
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w300),
+            value: Text(
+              _formatDate(dateOfBirth),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w300),
             ),
           ),
           _SummaryRow(
@@ -698,5 +811,26 @@ class _StatusSummaryCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String _formatDate(String? value) {
+    if (value == null || value.trim().isEmpty) return 'Not provided';
+    final parsed = DateTime.tryParse(value.trim());
+    if (parsed == null) return value.trim();
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    return '${parsed.day} ${months[parsed.month - 1]} ${parsed.year}';
   }
 }

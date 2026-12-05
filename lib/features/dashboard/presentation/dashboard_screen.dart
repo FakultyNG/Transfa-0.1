@@ -1,176 +1,320 @@
+import 'dart:async';
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../core/constants/assets.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/error_messages.dart';
 import '../../../core/utils/formatters.dart';
-import '../../../data/mock_api/mock_data.dart';
+import '../../../data/models/user.dart';
+import '../../../data/models/wallet.dart';
 import '../../../data/repositories/repositories.dart';
 import '../../../shared/widgets/transfa_logo.dart';
 import '../../../shared/widgets/wallpaper_scaffold.dart';
 import '../../../features/pop-ups/viewBalance_popup.dart';
-import '../../../features/pop-ups/transfaAccountShare_popup.dart';
-import '../../../features/pop-ups/cashDrop_popup.dart';
+import '../../../features/pop-ups/cashdrop_popup.dart';
 
 /// iOS-style home: bell top-right, "🏠 Home" title, frosted balance widget
 /// with profile + balance + Add Money pill, then a grid of app icons.
-class DashboardScreen extends ConsumerWidget {
+class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  bool _addMoneyClicked = false;
+  Timer? _unreadPoller;
+
+  @override
+  void initState() {
+    super.initState();
+    _unreadPoller = Timer.periodic(const Duration(seconds: 15), (_) {
+      ref.invalidate(notificationsProvider);
+      ref.invalidate(unreadSupportCountProvider);
+    });
+  }
+
+  @override
+  void dispose() {
+    _unreadPoller?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final wallet = ref.watch(walletProvider);
-    final user = ref.watch(currentUserProvider) ?? MockData.currentUser;
+    final liveProfile = ref.watch(profileProvider);
+    final sessionUser = ref.watch(currentUserProvider);
+    final fetchedProfile = liveProfile.asData?.value;
+    final user = fetchedProfile?.id == sessionUser?.id
+        ? fetchedProfile
+        : sessionUser;
     final balance = wallet.maybeWhen(
       data: (w) => w.ngnBalance,
       orElse: () => 0,
     );
-    final showAddMoney = balance < 50000; // Show only if balance < N50k
+    final showAddMoney = !_addMoneyClicked && (user?.showAddMoney ?? true);
+    final hasUnreadNotifications =
+        ref
+            .watch(notificationsProvider)
+            .valueOrNull
+            ?.any((notification) => !notification.isRead) ??
+        false;
+    final unreadSupportCount =
+        ref.watch(unreadSupportCountProvider).valueOrNull ?? 0;
 
     return WallpaperScaffold(
       darken: 0.35,
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Spacer(flex: 1),
-            // Bell with red dot
-            Align(
-              alignment: Alignment.centerRight,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  IconButton(
-                    onPressed: () => context.push(Routes.notifications),
-                    icon: SvgPicture.asset(
-                      Assets.notificationCenter,
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 40),
-            // "🏠 Home" title — long-press opens the Dev menu
-            Padding(
-              padding: const EdgeInsets.only(left: 24),
-              child: GestureDetector(
-                onLongPress: () => context.push(Routes.devMenu),
-                behavior: HitTestBehavior.opaque,
-                child: Row(
-                  children: [
-                    SvgPicture.asset(Assets.home, fit: BoxFit.contain),
-                    const SizedBox(width: 10),
-                    Text(
-                      'Home',
-                      style: AppTypography.displayLarge.copyWith(
-                        color: Colors.white,
-                        fontSize: 30,
-                        fontWeight: FontWeight.w600,
+      body: RefreshIndicator(
+        onRefresh: () async {
+          ref.invalidate(walletProvider);
+          ref.invalidate(profileProvider);
+          ref.invalidate(notificationsProvider);
+          ref.invalidate(unreadSupportCountProvider);
+          await Future.wait([
+            ref.read(walletProvider.future),
+            ref.read(profileProvider.future),
+            ref.read(notificationsProvider.future),
+            ref.read(unreadSupportCountProvider.future),
+          ]);
+        },
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Spacer(flex: 1),
+                      // Bell with red dot
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            IconButton(
+                              onPressed: () =>
+                                  context.push(Routes.notifications),
+                              icon: SvgPicture.asset(
+                                Assets.notificationCenter,
+                                fit: BoxFit.contain,
+                              ),
+                            ),
+                            if (hasUnreadNotifications)
+                              Positioned(
+                                right: 7,
+                                top: 7,
+                                child: Container(
+                                  width: 9,
+                                  height: 9,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFFF41E42),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 40),
+                      // Home title.
+                      Padding(
+                        padding: const EdgeInsets.only(left: 24),
+                        child: Row(
+                          children: [
+                            SvgPicture.asset(Assets.home, fit: BoxFit.contain),
+                            const SizedBox(width: 10),
+                            Text(
+                              'Home',
+                              style: AppTypography.displayLarge.copyWith(
+                                color: Colors.white,
+                                fontSize: 30,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 50),
+                      _BalanceWidget(
+                        user: user,
+                        balance: balance,
+                        showAddMoney: showAddMoney,
+                        onAddMoney: () => _openAddMoney(context, user, balance),
+                      ),
+                      const SizedBox(height: 32), // Equal spacing
+                      // App icon grid
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _HomeAppIcon(
+                            label: 'Settings',
+                            // background: const Color(0xFF1A1A1A),
+                            onTap: () => context.push(Routes.settings),
+                            iconScale: 1,
+                            child: SvgPicture.asset(
+                              Assets.settingsBadge,
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+                          _HomeAppIcon(
+                            label: 'Support',
+                            badgeCount: unreadSupportCount,
+                            background: const Color(0xFF1976FF),
+                            iconScale: 1,
+                            onTap: () => context.push(Routes.support),
+                            child: Image.asset(
+                              Assets.appIconSupport,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          _HomeAppIcon(
+                            label: 'Transfa',
+                            background: const Color(0xFF1A1A1A),
+                            onTap: () => context.push(Routes.amount),
+                            child: const TransfaMark(size: 32, white: true),
+                          ),
+                          _HomeAppIcon(
+                            label: 'CashDrop',
+                            iconScale: 1,
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF00C2FF), Color(0xFF006EFF)],
+                            ),
+                            svgAsset: Assets.cashDropHome,
+                            onTap: () => _showCashDropPopup(context),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _HomeAppIcon(
+                            label: 'Wallet',
+                            background: const Color(0xFF1A1A1A),
+                            iconScale: 1,
+                            onTap: () => context.push(Routes.walletWidget),
+                            child: SvgPicture.asset(
+                              Assets.transfaWallet,
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Spacer(),
+                    ],
+                  ),
                 ),
               ),
             ),
-            const SizedBox(height: 50),
-            _BalanceWidget(
-              user: user,
-              balance: balance,
-              showAddMoney: showAddMoney,
-              onAddMoney: () => _showViewBalancePopup(context, user, balance),
-            ),
-            const SizedBox(height: 32), // Equal spacing
-            // App icon grid
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                _HomeAppIcon(
-                  label: 'Settings',
-                  // background: const Color(0xFF1A1A1A),
-                  onTap: () => context.push(Routes.settings),
-                  iconScale: 1,
-                  child: SvgPicture.asset(
-                    Assets.settingsBadge,
-                    fit: BoxFit.contain,
-                  ),
-                ),
-                _HomeAppIcon(
-                  label: 'Support',
-                  background: const Color(0xFF1976FF),
-                  iconScale: 1,
-                  onTap: () => context.push(Routes.memoChat),
-                  child: Image.asset(Assets.appIconSupport, fit: BoxFit.cover),
-                ),
-                _HomeAppIcon(
-                  label: 'Transfa',
-                  background: const Color(0xFF1A1A1A),
-                  onTap: () => context.push(Routes.amount),
-                  child: const TransfaMark(size: 32, white: true),
-                ),
-                _HomeAppIcon(
-                  label: 'CashDrop',
-                  iconScale: 1,
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF00C2FF), Color(0xFF006EFF)],
-                  ),
-                  svgAsset: Assets.cashDropHome,
-                  onTap: () => _showCashDropPopup(context),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                _HomeAppIcon(
-                  label: 'Wallet',
-                  background: const Color(0xFF1A1A1A),
-                  iconScale: 1,
-                  onTap: () => context.push(Routes.walletWidget),
-                  child: SvgPicture.asset(
-                    Assets.transfaWallet,
-                    fit: BoxFit.contain,
-                  ),
-                ),
-              ],
-            ),
-            const Spacer(),
-            Center(
-              child: GestureDetector(
-                onTap: () => context.push(Routes.devMenu),
-                child: Text(
-                  'Tap to open Dev menu • long-press Home title for same',
-                  style: AppTypography.caption.copyWith(
-                    color: Colors.white.withValues(alpha: 0.9),
-                    fontSize: 14,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  void _showViewBalancePopup(BuildContext context, dynamic user, num balance) {
+  Future<void> _openAddMoney(
+    BuildContext context,
+    AppUser? user,
+    num balance,
+  ) async {
+    if (!_addMoneyClicked && (user?.showAddMoney ?? true)) {
+      setState(() => _addMoneyClicked = true);
+      final updated = user?.copyWith(showAddMoney: false);
+      if (updated != null) {
+        ref.read(currentUserProvider.notifier).state = updated;
+      }
+      try {
+        await ref.read(walletRepositoryProvider).markAddMoneyClicked();
+        ref.invalidate(profileProvider);
+      } catch (error) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
+        }
+      }
+    }
+    if (context.mounted) {
+      await _showViewBalancePopup(context, ref, user, balance);
+    }
+  }
+
+  Future<void> _showViewBalancePopup(
+    BuildContext context,
+    WidgetRef ref,
+    AppUser? user,
+    num balance,
+  ) async {
+    var requestFinished = false;
+    var dismissedByUser = false;
+    BuildContext? progressContext;
+    void dismissProgress() {
+      final dialogContext = progressContext;
+      if (dialogContext != null && dialogContext.mounted) {
+        Navigator.of(dialogContext).pop();
+      }
+    }
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (dialogContext) {
+        progressContext = dialogContext;
+        return PopScope(
+          canPop: true,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop && !requestFinished) dismissedByUser = true;
+          },
+          child: const Center(child: CircularProgressIndicator()),
+        );
+      },
+    );
+    late final DedicatedVirtualAccount dva;
+    num displayedBalance = balance;
+    try {
+      final walletRepository = ref.read(walletRepositoryProvider);
+      final results = await Future.wait<Object>([
+        walletRepository.createDva(),
+        walletRepository.get(),
+      ]);
+      dva = results[0] as DedicatedVirtualAccount;
+      displayedBalance = (results[1] as Wallet).ngnBalance;
+      ref.invalidate(dvaProvider);
+      ref.invalidate(walletProvider);
+    } catch (error) {
+      requestFinished = true;
+      dismissProgress();
+      if (context.mounted && !dismissedByUser) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      }
+      return;
+    }
+    requestFinished = true;
+    dismissProgress();
+    if (!context.mounted || dismissedByUser) return;
     showDialog(
       context: context,
       barrierDismissible: true,
       barrierColor: Colors.black.withValues(alpha: 0.6),
       builder: (context) => ViewBalancePopup(
         user: user,
-        balance: balance,
-        onShareTap: () {
-          Navigator.of(context).pop();
-          _showTransfaAccountFoundPopup(context);
-        },
+        balance: displayedBalance,
+        dva: dva,
         onCashDropTap: () {
           Navigator.of(context).pop();
           _showCashDropPopup(context);
@@ -179,27 +323,18 @@ class DashboardScreen extends ConsumerWidget {
     );
   }
 
-  void _showTransfaAccountFoundPopup(BuildContext context) {
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      barrierColor: Colors.black.withValues(alpha: 0.6),
-      builder: (context) => const TransfaAccountSharePopup(),
-    );
-  }
-
   void _showCashDropPopup(BuildContext context) {
     showDialog(
       context: context,
       barrierDismissible: true,
       barrierColor: Colors.black.withValues(alpha: 0.7),
-      builder: (context) => const CashDropPopup(),
+      builder: (context) => const CashDropScreen(),
     );
   }
 }
 
 class _BalanceWidget extends StatelessWidget {
-  final dynamic user;
+  final AppUser? user;
   final num balance;
   final bool showAddMoney;
   final VoidCallback? onAddMoney;
@@ -252,10 +387,7 @@ class _BalanceWidget extends StatelessWidget {
                       colors: [Color(0xFF00BCF6), Color(0xFF006EFF)],
                     ),
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(30),
-                    child: Image.asset(Assets.coperateMan, fit: BoxFit.cover),
-                  ),
+                  child: ClipOval(child: _ProfileImage(url: user?.avatarUrl)),
                 ),
                 const SizedBox(height: 8), // Space between photo and balance
                 Row(
@@ -264,7 +396,7 @@ class _BalanceWidget extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        '${_formatBalance(balance)}',
+                        _formatBalance(balance),
                         style: TextStyle(
                           fontFamily: 'Arial Rounded MT Bold',
                           fontSize: 30,
@@ -308,6 +440,25 @@ class _BalanceWidget extends StatelessWidget {
   }
 }
 
+class _ProfileImage extends StatelessWidget {
+  const _ProfileImage({this.url});
+
+  final String? url;
+
+  @override
+  Widget build(BuildContext context) {
+    if (url == null || url!.isEmpty) {
+      return const Icon(Icons.person_rounded, color: Colors.white, size: 34);
+    }
+    return Image.network(
+      url!,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) =>
+          const Icon(Icons.person_rounded, color: Colors.white, size: 34),
+    );
+  }
+}
+
 class _HomeAppIcon extends StatelessWidget {
   final String label;
   final Widget? child;
@@ -316,6 +467,7 @@ class _HomeAppIcon extends StatelessWidget {
   final Gradient? gradient;
   final double iconScale;
   final VoidCallback? onTap;
+  final int badgeCount;
 
   const _HomeAppIcon({
     required this.label,
@@ -325,6 +477,7 @@ class _HomeAppIcon extends StatelessWidget {
     this.gradient,
     this.iconScale = 0.55,
     this.onTap,
+    this.badgeCount = 0,
   });
 
   @override
@@ -335,32 +488,62 @@ class _HomeAppIcon extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 60,
-            height: 60,
-            decoration: BoxDecoration(
-              color: background,
-              gradient: gradient,
-              borderRadius: BorderRadius.circular(18),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.18),
-                  blurRadius: 6,
-                  offset: const Offset(0, 3),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  color: background,
+                  gradient: gradient,
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.18),
+                      blurRadius: 6,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            child: Center(
-              child: SizedBox(
-                width: 66 * iconScale,
-                height: 66 * iconScale,
-                child:
-                    child ??
-                    (svgAsset != null
-                        ? SvgPicture.asset(svgAsset!, fit: BoxFit.contain)
-                        : const SizedBox.shrink()),
+                child: Center(
+                  child: SizedBox(
+                    width: 66 * iconScale,
+                    height: 66 * iconScale,
+                    child:
+                        child ??
+                        (svgAsset != null
+                            ? SvgPicture.asset(svgAsset!, fit: BoxFit.contain)
+                            : const SizedBox.shrink()),
+                  ),
+                ),
               ),
-            ),
+              if (badgeCount > 0)
+                Positioned(
+                  right: -7,
+                  top: -7,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 22),
+                    height: 22,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF41E42),
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(color: Colors.white, width: 1.5),
+                    ),
+                    child: Text(
+                      badgeCount > 99 ? '99+' : '$badgeCount',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        height: 1,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 6),
           Text(

@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/models/transaction.dart';
+
 import '../../features/auth/presentation/create_pin_screen.dart';
 import '../../features/auth/presentation/identity_verification_screen.dart';
 import '../../features/auth/presentation/location_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/onboarding_screen.dart';
+import '../../features/auth/presentation/passcode_reset_screen.dart';
 import '../../features/auth/presentation/photo_id_guide_screen.dart';
 import '../../features/auth/presentation/photo_id_screen.dart';
 import '../../features/auth/presentation/privacy_info_screen.dart';
@@ -22,6 +25,7 @@ import '../../features/dashboard/presentation/add_money_screen.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
 import '../../features/dashboard/presentation/dev_menu_screen.dart';
 import '../../features/dashboard/presentation/share_account_screen.dart';
+import '../../features/gift_cards/presentation/gift_cards_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/settings/presentation/change_password_screen.dart';
 import '../../features/settings/presentation/legal_screen.dart';
@@ -29,6 +33,7 @@ import '../../features/settings/presentation/limits_screen.dart';
 import '../../features/settings/presentation/privacy_policy_screen.dart';
 import '../../features/settings/presentation/privacy_screen.dart';
 import '../../features/settings/presentation/profile_screen.dart';
+import '../../features/settings/presentation/profile_edit_screen.dart';
 import '../../features/settings/presentation/security_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/auth/presentation/register_phone_screen.dart';
@@ -37,9 +42,11 @@ import '../../features/support/presentation/memo_chat_screen.dart';
 import '../../features/support/presentation/support_chat_screen.dart';
 import '../../features/support/presentation/support_screen.dart';
 import '../../features/wallet/presentation/wallet_widget_screen.dart';
+import '../../features/wallet/presentation/wallet_overview_screen.dart';
 import '../../features/transactions/presentation/transaction_details_screen.dart';
 import '../../features/transactions/presentation/transaction_history_screen.dart';
 import '../../features/transfers/presentation/amount_keypad_screen.dart';
+import '../../features/transfers/presentation/beneficiaries_screen.dart';
 import '../../features/transfers/presentation/amount_currency_sheet.dart';
 import '../../features/transfers/presentation/info_modals.dart';
 import '../../features/transfers/presentation/status_screens.dart';
@@ -84,7 +91,7 @@ GoRoute slideRoute(String path, Widget page) {
 
 final goRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
-    initialLocation: Routes.welcomeIntro,
+    initialLocation: Routes.splash,
     routes: [
       // Boot / pre-auth
       slideRoute(Routes.splash, const SplashScreen()),
@@ -101,7 +108,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       slideRoute(Routes.identityBankPrivacy, const PrivacyBankScreen()),
       slideRoute(Routes.photoId, const PhotoIdScreen()),
       slideRoute(Routes.photoIdGuide, const PhotoIdGuideScreen()),
-      slideRoute(Routes.verifyNin, const VerifyNinScreen()),
+      GoRoute(
+        path: Routes.verifyNin,
+        pageBuilder: (context, state) => buildPageWithTransition(
+          state.extra is NinOtpArgs
+              ? VerifyNinScreen(args: state.extra as NinOtpArgs)
+              : const AddNinScreen(),
+        ),
+      ),
       slideRoute(Routes.addBvn, const AddBvnScreen()),
       slideRoute(Routes.addNin, const AddNinScreen()),
       slideRoute(Routes.verifyBvn, const VerifyBvnScreen()),
@@ -112,7 +126,16 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       slideRoute(Routes.register, const RegisterPhoneScreen()),
       slideRoute(Routes.login, const LoginScreen()),
       slideRoute(Routes.verifyStartkey, const VerifyStartkeyScreen()),
-      slideRoute(Routes.createPin, const CreatePinScreen()),
+      GoRoute(
+        path: Routes.createPin,
+        pageBuilder: (context, state) => buildPageWithTransition(
+          CreatePinScreen(
+            recovery: state.extra is CreatePinRecoveryArgs
+                ? state.extra as CreatePinRecoveryArgs
+                : null,
+          ),
+        ),
+      ),
       slideRoute(Routes.welcome, const WelcomeScreen()),
 
       //pop-ups
@@ -124,8 +147,20 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       slideRoute(Routes.addMoney, const AddMoneyScreen()),
       slideRoute(Routes.shareAccount, const ShareAccountScreen()),
       slideRoute(Routes.support, const SupportScreen()),
-      slideRoute(Routes.supportChat, const SupportChatScreen()),
+      GoRoute(
+        path: Routes.supportChat,
+        pageBuilder: (context, state) => buildPageWithTransition(
+          SupportChatScreen(initialMessage: state.extra as String?),
+        ),
+      ),
+      GoRoute(
+        path: Routes.supportTicket,
+        pageBuilder: (context, state) =>
+            buildPageWithTransition(const SupportChatScreen()),
+      ),
       slideRoute(Routes.walletWidget, const WalletWidgetScreen()),
+      slideRoute(Routes.walletOverview, const WalletOverviewScreen()),
+      slideRoute(Routes.giftCards, const GiftCardsScreen()),
       slideRoute(Routes.transactions, const TransactionHistoryScreen()),
 
       GoRoute(
@@ -138,6 +173,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       slideRoute(Routes.transfer, const TransferScreen()),
       slideRoute(Routes.transferDetails, const TransferDetailsScreen()),
       slideRoute(Routes.transferConfirm, const TransferConfirmScreen()),
+      slideRoute(Routes.beneficiaries, const BeneficiariesScreen()),
 
       // New transfer flow (Transfa AI)
       slideRoute(Routes.transfaAi, const TransfaAiScreen()),
@@ -146,7 +182,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.recipientPick,
         pageBuilder: (context, state) => buildPageWithTransition(
-          RecipientPickerScreen(args: state.extra as RecipientPickerArgs),
+          RecipientPickerScreen(args: state.extra as RecipientPickerArgs?),
         ),
       ),
       slideRoute(Routes.recipientProfile, const RecipientProfileScreen()),
@@ -155,12 +191,39 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         Routes.recipientAmountPreview,
         const RecipientAmountPreviewScreen(),
       ),
-      slideRoute(Routes.chooseBank, const ChooseBankScreen()),
-      slideRoute(Routes.receiptUniversal, const ReceiptUniversalScreen()),
+      GoRoute(
+        path: Routes.chooseBank,
+        pageBuilder: (context, state) => buildPageWithTransition(
+          ChooseBankScreen(
+            args: state.extra is ChooseBankArgs
+                ? state.extra as ChooseBankArgs
+                : const ChooseBankArgs(),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: Routes.receiptUniversal,
+        pageBuilder: (context, state) => buildPageWithTransition(
+          ReceiptUniversalScreen(
+            args: state.extra is ReceiptUniversalArgs
+                ? state.extra as ReceiptUniversalArgs
+                : null,
+          ),
+        ),
+      ),
       slideRoute(Routes.receiptStatus, const ReceiptStatusScreen()),
       slideRoute(Routes.receiptUnable, const ReceiptUnableScreen()),
       slideRoute(Routes.receiptReceived, const ReceiptReceivedScreen()),
-      slideRoute(Routes.receiptInReview, const ReceiptInReviewScreen()),
+      GoRoute(
+        path: Routes.receiptInReview,
+        pageBuilder: (context, state) => buildPageWithTransition(
+          ReceiptInReviewScreen(
+            transaction: state.extra is AppTransaction
+                ? state.extra as AppTransaction
+                : null,
+          ),
+        ),
+      ),
       slideRoute(
         Routes.receiptReceivedCompany,
         const ReceiptReceivedCompanyScreen(),
@@ -176,13 +239,37 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       slideRoute(Routes.chooseCountry, const SendMoneyWherePage()),
 
       // Unlock + recovery
-      slideRoute(Routes.faceShotUnlock, const FaceShotUnlockScreen()),
-      slideRoute(Routes.welcomeHomePhone, const WelcomeHomePhoneScreen()),
-      slideRoute(Routes.unlockPasscode, const UnlockPasscodeScreen()),
+      GoRoute(
+        path: Routes.faceShotUnlock,
+        pageBuilder: (context, state) => buildPageWithTransition(
+          FaceShotUnlockScreen(phoneNumber: state.extra as String?),
+        ),
+      ),
+      GoRoute(
+        path: Routes.welcomeHomePhone,
+        pageBuilder: (context, state) => buildPageWithTransition(
+          WelcomeHomePhoneScreen(initialPhone: state.extra as String?),
+        ),
+      ),
+      GoRoute(
+        path: Routes.unlockPasscode,
+        pageBuilder: (context, state) => buildPageWithTransition(
+          UnlockPasscodeScreen(phoneNumber: state.extra as String?),
+        ),
+      ),
       slideRoute(Routes.payPasscode, const PayPasscodeScreen()),
       slideRoute(Routes.securityLockout, const SecurityLockoutScreen()),
-      slideRoute(Routes.forgotPasscode, const ForgotPasscodeScreen()),
-      slideRoute(Routes.recoveryStartkey, const RecoveryStartkeyScreen()),
+      slideRoute(Routes.forgotPasscode, const PasscodeResetScreen()),
+      GoRoute(
+        path: Routes.recoveryStartkey,
+        pageBuilder: (context, state) => buildPageWithTransition(
+          state.extra is RecoveryStartkeyArgs
+              ? RecoveryStartkeyScreen(
+                  args: state.extra as RecoveryStartkeyArgs,
+                )
+              : const ForgotPasscodeScreen(),
+        ),
+      ),
 
       // Memo support chat
       slideRoute(Routes.memoChat, const MemoChatScreen()),
@@ -202,6 +289,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       // Settings
       slideRoute(Routes.settings, const SettingsScreen()),
       slideRoute(Routes.profile, const ProfileScreen()),
+      slideRoute(Routes.profileEdit, const ProfileEditScreen()),
       slideRoute(Routes.privacy, const PrivacyScreen()),
       slideRoute(Routes.security, const SecurityScreen()),
       slideRoute(Routes.limits, const LimitsScreen()),
