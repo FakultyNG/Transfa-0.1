@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:app_links/app_links.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:camera/camera.dart';
+import 'package:screen_brightness/screen_brightness.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image/image.dart' as image_lib;
 import 'dart:io';
@@ -55,6 +56,11 @@ class _IdentityVerificationScreenState
   String? _profileImageBase64;
   bool _isCheckingLiveness = false;
   bool _livenessStarted = false;
+  double? _savedApplicationBrightness;
+  bool _brightnessOverrideActive = false;
+  bool _brightnessDisposed = false;
+
+  static const int _selfieCountdownSeconds = 7;
 
   bool get _usesLiveness =>
       ref.read(registrationSessionProvider)?.selfieMode == 'bytid_liveness';
@@ -64,6 +70,7 @@ class _IdentityVerificationScreenState
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _deepLinkSubscription = AppLinks().uriLinkStream.listen(_handleDeepLink);
+    unawaited(_prepareSelfieBrightness());
     _cameraInitialization = _initCamera();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _showFaceShotPopup();
@@ -72,21 +79,64 @@ class _IdentityVerificationScreenState
 
   @override
   void dispose() {
+    _brightnessDisposed = true;
     _pulse.dispose();
     _captureTimer?.cancel();
     _livenessPollTimer?.cancel();
     _deepLinkSubscription?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _cameraController?.dispose();
+    unawaited(_restoreApplicationBrightness());
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      unawaited(_restoreApplicationBrightness());
+    }
     if (state == AppLifecycleState.resumed &&
         _usesLiveness &&
         _livenessSessionId != null) {
       _completeLiveness();
+    }
+    if (state == AppLifecycleState.resumed &&
+        !_isFaceCaptured &&
+        !_isVerifying) {
+      unawaited(_prepareSelfieBrightness());
+    }
+  }
+
+  Future<void> _prepareSelfieBrightness() async {
+    if (_brightnessOverrideActive) return;
+    try {
+      final current = await ScreenBrightness.instance.application;
+      if (!mounted || _brightnessDisposed) return;
+      _savedApplicationBrightness = current;
+      await ScreenBrightness.instance.setApplicationScreenBrightness(1.0);
+      if (_brightnessDisposed) {
+        await ScreenBrightness.instance.setApplicationScreenBrightness(current);
+        return;
+      }
+      _brightnessOverrideActive = true;
+    } catch (error) {
+      // Brightness control is best effort. Camera capture must still work on
+      // platforms where the brightness plugin is unavailable.
+      debugPrint('Unable to increase selfie brightness: $error');
+    }
+  }
+
+  Future<void> _restoreApplicationBrightness() async {
+    final saved = _savedApplicationBrightness;
+    if (!_brightnessOverrideActive || saved == null) return;
+    _brightnessOverrideActive = false;
+    _savedApplicationBrightness = null;
+    try {
+      await ScreenBrightness.instance.setApplicationScreenBrightness(saved);
+    } catch (error) {
+      debugPrint('Unable to restore selfie brightness: $error');
     }
   }
 
@@ -290,10 +340,10 @@ class _IdentityVerificationScreenState
     _captureTimer?.cancel();
     final session = ref.read(registrationSessionProvider);
     final countdownEnabled = session?.selfieCountdownEnabled ?? true;
-    final countdownSeconds = (session?.selfieCountdownSeconds ?? 5).clamp(
-      1,
-      10,
-    );
+    // The KYC selfie capture countdown is intentionally seven seconds. The
+    // server setting still controls whether the countdown is enabled, but an
+    // older server value of five seconds must not shorten this flow.
+    const countdownSeconds = _selfieCountdownSeconds;
     setState(() {
       _isCapturing = true;
       _countdownRemaining = countdownEnabled ? countdownSeconds : null;
@@ -366,6 +416,7 @@ class _IdentityVerificationScreenState
       });
 
       if (verification.isVerified) {
+        await _restoreApplicationBrightness();
         _showSuccessPopup();
       } else {
         _showFailedPopup(
@@ -422,6 +473,7 @@ class _IdentityVerificationScreenState
   }
 
   void _showSuccessPopup() {
+    unawaited(_restoreApplicationBrightness());
     showDialog(
       context: context,
       barrierDismissible: true,
@@ -434,6 +486,7 @@ class _IdentityVerificationScreenState
   }
 
   void _showFailedPopup(String message) {
+    unawaited(_restoreApplicationBrightness());
     showDialog(
       context: context,
       barrierDismissible: true,
@@ -456,6 +509,7 @@ class _IdentityVerificationScreenState
       _profileImageBase64 = null;
       _livenessStarted = false;
     });
+    unawaited(_prepareSelfieBrightness());
     _startAutoCapture();
   }
 
