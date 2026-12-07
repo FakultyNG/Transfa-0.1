@@ -3,6 +3,13 @@
 class Routes {
   Routes._();
 
+  // Daily Bread flow
+  static const unlockDailyCash = '/daily-bread/unlock';
+  static const dailyBread = '/daily-bread';
+  static const residenceAdd = '/daily-bread/residence/add';
+  static const residenceMy = '/daily-bread/residence/my';
+  static const cashDropReward = '/modal/cashdrop-reward';
+
   // Boot / pre-auth
   static const splash = '/';
   static const welcomeIntro = '/welcome-intro';

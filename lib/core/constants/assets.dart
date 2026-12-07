@@ -31,6 +31,7 @@ class Assets {
   static const privateInfoBlue = "$_icon/privateInfoBlue.svg";
   static const autoCollect = "$_icon/autoCollect.svg";
   static const contactClosed = "$_icon/contactClosed.svg";
+  static const residency = "$_img/Residence.png";
 
   // ---------- Tile backgrounds ----------
   static const tilePink = '$_icon/Cover.svg';
@@ -148,6 +149,12 @@ class Assets {
   static const settings = '$_icon/Vector.svg';
   static const transfaStartkey = '$_icon/TransfaStartkey.svg';
   static const menu = '$_icon/Menu.svg';
+  static const settingsHome = '$_img/settings.png';
+  static const TransfaHome = '$_img/TransfaHome.svg';
+  static const WaletHome = '$_img/WalletHome.svg';
+  static const transfaCashHome = '$_img/TransfaCashHome.svg';
+  static const cashDropHomeNew = '$_img/CashDropHome.svg';
+  static const transfaSupportHome = '$_img/TransfaSupportHome.svg';
 
   // ---------- Bubbles ----------
   static const redBubble = '$_icon/redBubbles.svg';
@@ -161,6 +168,7 @@ class Assets {
 
   // ---------- Wallet / dashboard ----------
   static const home = '$_icon/Home.svg';
+  static const transfaHome = '$_icon/TransfaHome.svg';
   static const receive = '$_icon/Receive.svg';
   static const transfaWallet = '$_icon/Transfa Wallet.svg';
   static const powerIcon = '$_icon/Power.png';
@@ -229,5 +237,24 @@ class Assets {
   static const Amadioha = '$_img/Amadioha.png';
   static const Saphirre = '$_img/Saphirre.png';
   static const bankOfAmerica = '$_img/boa.png';
+  static const transfaCashGreeen = '$_img/Transfa Cash.png';
+  static const city = '$_img/City.png';
+  static const postbox = '$_img/Postbox.png';
+  static const government = '$_img/government.png';
+  static const walletBubble = '$_img/Wallet Bubble.png';
+  static const landmark = '$_img/Landmark.png';
+  static const bread = '$_img/bread.png';
+  static const fees = '$_img/Fees.png';
+  static const grocery = '$_img/Grocery.png';
+  static const wifi = '$_img/WiFi.png';
+  static const cash = '$_img/Cash.png';
   static const notRecognized = '$_icon/notRecognized.svg';
+  static const cashDropIcon = '$_icon/CashDropIcon.svg';
+  static const symbolic = '$_icon/Symbolic.svg';
+  static const fire = '$_icon/fire.svg';
+  static const internet = '$_icon/Internet.svg';
+  static const groceryRed = '$_icon/groceryRed.svg';
+  static const powerIconn = '$_icon/PowerIcon.svg';
+  static const dollar = '$_icon/Dollar.svg';
+  static const continueArrow = '$_icon/Continue.svg';
 }

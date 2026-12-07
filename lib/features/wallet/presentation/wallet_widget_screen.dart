@@ -106,6 +106,8 @@ class WalletWidgetScreen extends StatelessWidget {
 
             // 2. Row of three app-icon tiles: Power · Internet · Reeplay.
             Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 _AppIcon(
                   asset: Assets.powerIcon,
@@ -136,6 +138,13 @@ class WalletWidgetScreen extends StatelessWidget {
                     'You got 7 Days of Reeplay. Share photos when Reeplay is available on Transfa.',
                   ),
                 ),
+                const SizedBox(width: 30),
+                _AppIcon(
+                  size: 70,
+                  asset: Assets.residency,
+                  label: 'Residence',
+                  onTap: () => context.go(Routes.residenceMy),
+                ),
               ],
             ),
             const Spacer(flex: 1),
@@ -159,19 +168,21 @@ class _AppIcon extends StatelessWidget {
   final String asset;
   final String label;
   final VoidCallback onTap;
+  final double size;
 
   const _AppIcon({
     required this.asset,
     required this.label,
     required this.onTap,
+    this.size = 60,
   });
 
   @override
   Widget build(BuildContext context) {
     final icon = label == 'Reeplay'
         ? Container(
-            width: 60,
-            height: 60,
+            width: size,
+            height: size,
             decoration: BoxDecoration(
               color: const Color(0xFFFFFFFF),
               borderRadius: BorderRadius.circular(14),
@@ -180,8 +191,8 @@ class _AppIcon extends StatelessWidget {
             child: Image.asset(asset, fit: BoxFit.contain),
           )
         : SizedBox(
-            width: 60,
-            height: 60,
+            width: size,
+            height: size,
             child: Image.asset(asset, fit: BoxFit.contain),
           );
     return GestureDetector(

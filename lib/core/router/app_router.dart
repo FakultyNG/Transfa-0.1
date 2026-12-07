@@ -21,6 +21,10 @@ import '../../features/auth/presentation/verify_nin_screen.dart';
 import '../../features/auth/presentation/verify_startkey_screen.dart';
 import '../../features/auth/presentation/welcome_intro_screen.dart';
 import '../../features/auth/presentation/welcome_screen.dart';
+import '../../features/daily_bread/daily_bread_page.dart';
+import '../../features/daily_bread/residence_config.dart';
+import '../../features/daily_bread/residence_page.dart';
+import '../../features/daily_bread/unlock_daily_cash_page.dart';
 import '../../features/dashboard/presentation/add_money_screen.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
 import '../../features/dashboard/presentation/dev_menu_screen.dart';
@@ -51,6 +55,9 @@ import '../../features/transfers/presentation/amount_currency_sheet.dart';
 import '../../features/transfers/presentation/info_modals.dart';
 import '../../features/transfers/presentation/status_screens.dart';
 import '../../features/pop-ups/cashdrop_popup.dart';
+import '../../features/pop-ups/dailyBread/cashdrop_reward_config.dart';
+import '../../features/pop-ups/dailyBread/cashdrop_reward_popup.dart';
+import '../../features/pop-ups/dailyBread/verify_nin_popup.dart';
 import '../../features/transfers/presentation/choose_bank_screen.dart';
 import '../../features/transfers/presentation/receipt_screens.dart';
 import '../../features/transfers/presentation/recipient_picker_screen.dart';
@@ -81,7 +88,18 @@ CustomTransitionPage buildPageWithTransition(Widget child) {
   );
 }
 
-// Helper function to create routes with transition
+// Fade-only transition for modals / popups shown as pages
+CustomTransitionPage buildFadePage(Widget child) {
+  return CustomTransitionPage(
+    child: child,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      return FadeTransition(opacity: animation, child: child);
+    },
+    transitionDuration: const Duration(milliseconds: 300),
+  );
+}
+
+// Helper function to create routes with slide transition
 GoRoute slideRoute(String path, Widget page) {
   return GoRoute(
     path: path,
@@ -93,13 +111,13 @@ final goRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: Routes.splash,
     routes: [
-      // Boot / pre-auth
+      // ── Boot / pre-auth ─────────────────────────────────────
       slideRoute(Routes.splash, const SplashScreen()),
       slideRoute(Routes.devMenu, const DevMenuScreen()),
       slideRoute(Routes.welcomeIntro, const WelcomeIntroScreen()),
       slideRoute(Routes.onboarding, const OnboardingScreen()),
 
-      // Identity / KYC
+      // ── Identity / KYC ──────────────────────────────────────
       slideRoute(
         Routes.identityVerification,
         const IdentityVerificationScreen(),
@@ -122,7 +140,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       slideRoute(Routes.unsupportedId, const UnsupportedIdScreen()),
       slideRoute(Routes.location, const LocationScreen()),
 
-      // Auth
+      // ── Auth ────────────────────────────────────────────────
       slideRoute(Routes.register, const RegisterPhoneScreen()),
       slideRoute(Routes.login, const LoginScreen()),
       slideRoute(Routes.verifyStartkey, const VerifyStartkeyScreen()),
@@ -138,10 +156,54 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       slideRoute(Routes.welcome, const WelcomeScreen()),
 
-      //pop-ups
-      slideRoute(Routes.cashDrop, const CashDropScreen()),
+      // ── Daily Bread flow ────────────────────────────────────
+      GoRoute(
+        path: Routes.unlockDailyCash,
+        pageBuilder: (context, state) => buildPageWithTransition(
+          UnlockDailyCashPage(avatarUrl: state.extra as String?),
+        ),
+      ),
+      slideRoute(Routes.dailyBread, const DailyBreadPage()),
+      GoRoute(
+        path: Routes.residenceAdd,
+        pageBuilder: (context, state) => buildPageWithTransition(
+          ResidencePage(
+            config: ResidenceConfig.add(),
+            onEditAddress: () =>
+                context.push(Routes.residenceAdd), // TODO: address editor
+            onLearnMore: () => context.push(Routes.location),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: Routes.residenceMy,
+        pageBuilder: (context, state) {
+          final config = state.extra is ResidenceConfig
+              ? state.extra as ResidenceConfig
+              : ResidenceConfig.my(
+                  address: '',
+                  postalCode: '',
+                  city: '',
+                  stateName: '',
+                  landmark: '',
+                );
+          return buildPageWithTransition(ResidencePage(config: config));
+        },
+      ),
 
-      // Main
+      // ── CashDrop popups (legacy + new) ──────────────────────
+      slideRoute(Routes.cashDrop, const CashDropScreen()),
+      GoRoute(
+        path: Routes.cashDropReward,
+        pageBuilder: (context, state) {
+          final config = state.extra is CashDropRewardConfig
+              ? state.extra as CashDropRewardConfig
+              : CashDropRewardConfig.data();
+          return buildFadePage(CashDropRewardPopup(config: config));
+        },
+      ),
+
+      // ── Main ────────────────────────────────────────────────
       slideRoute(Routes.dashboard, const DashboardScreen()),
       slideRoute(Routes.notifications, const NotificationsScreen()),
       slideRoute(Routes.addMoney, const AddMoneyScreen()),
@@ -162,7 +224,6 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       slideRoute(Routes.walletOverview, const WalletOverviewScreen()),
       slideRoute(Routes.giftCards, const GiftCardsScreen()),
       slideRoute(Routes.transactions, const TransactionHistoryScreen()),
-
       GoRoute(
         path: Routes.transactionDetails,
         pageBuilder: (context, state) => buildPageWithTransition(
@@ -170,6 +231,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
 
+      // ── Transfers ───────────────────────────────────────────
       slideRoute(Routes.transfer, const TransferScreen()),
       slideRoute(Routes.transferDetails, const TransferDetailsScreen()),
       slideRoute(Routes.transferConfirm, const TransferConfirmScreen()),
@@ -238,7 +300,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       slideRoute(Routes.chooseCountry, const SendMoneyWherePage()),
 
-      // Unlock + recovery
+      // ── Unlock + recovery ───────────────────────────────────
       GoRoute(
         path: Routes.faceShotUnlock,
         pageBuilder: (context, state) => buildPageWithTransition(
@@ -271,10 +333,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
 
-      // Memo support chat
+      // ── Memo support chat ───────────────────────────────────
       slideRoute(Routes.memoChat, const MemoChatScreen()),
 
-      // Info / status / currency modals
+      // ── Info / status / currency modals ─────────────────────
       slideRoute(Routes.bankUnavailable, const BankUnavailableScreen()),
       slideRoute(Routes.noInternet, const NoInternetScreen()),
       slideRoute(Routes.insufficientMoney, const InsufficientMoneyScreen()),
@@ -286,7 +348,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       slideRoute(Routes.statusSent, const StatusSentScreen()),
       slideRoute(Routes.amountCurrency, const AmountCurrencyScreen()),
 
-      // Settings
+      // ── Settings ────────────────────────────────────────────
       slideRoute(Routes.settings, const SettingsScreen()),
       slideRoute(Routes.profile, const ProfileScreen()),
       slideRoute(Routes.profileEdit, const ProfileEditScreen()),
