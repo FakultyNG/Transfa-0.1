@@ -1136,7 +1136,8 @@ class RestTransfaApi implements TransfaApi {
   @override
   Future<AppTransaction> confirmInternalTransfer({
     required String quoteId,
-    required String passcode,
+    String? passcode,
+    String? biometricDeviceId,
     required String narration,
   }) async {
     final data = _dataMap(
@@ -1144,7 +1145,8 @@ class RestTransfaApi implements TransfaApi {
         '$_api/transfers/internal/confirm',
         data: {
           'quoteId': quoteId,
-          'passcode': passcode,
+          if (passcode != null) 'passcode': passcode,
+          if (biometricDeviceId != null) 'biometricDeviceId': biometricDeviceId,
           'narration': narration,
           'paymentSource': 'main_wallet',
         },

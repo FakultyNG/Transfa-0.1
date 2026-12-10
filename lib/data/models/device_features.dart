@@ -67,6 +67,7 @@ class CashDropStatus {
 class CashDropMatch {
   const CashDropMatch({
     required this.receiverId,
+    required this.phoneNumber,
     required this.displayName,
     required this.bankName,
     required this.accountNumber,
@@ -77,6 +78,7 @@ class CashDropMatch {
 
   factory CashDropMatch.fromJson(Map<String, dynamic> json) => CashDropMatch(
     receiverId: json['receiverId'].toString(),
+    phoneNumber: json['phoneNumber'].toString(),
     displayName: json['displayName'].toString(),
     bankName: json['bankName'].toString(),
     accountNumber: json['accountNumber'].toString(),
@@ -86,6 +88,7 @@ class CashDropMatch {
   );
 
   final String receiverId;
+  final String phoneNumber;
   final String displayName;
   final String bankName;
   final String accountNumber;

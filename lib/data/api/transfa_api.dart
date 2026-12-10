@@ -267,7 +267,8 @@ abstract interface class TransfaApi {
   /// Confirm the internal transfer.
   Future<AppTransaction> confirmInternalTransfer({
     required String quoteId,
-    required String passcode,
+    String? passcode,
+    String? biometricDeviceId,
     required String narration,
   });
 }

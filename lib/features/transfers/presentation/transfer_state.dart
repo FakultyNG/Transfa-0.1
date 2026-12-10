@@ -16,6 +16,7 @@ class TransferDraft {
   final String? recipientCountry;
   final String? memo;
   final TransferQuote? quote;
+  final bool isCashDropTransfer;
 
   const TransferDraft({
     this.currency = TxCurrency.ngn,
@@ -29,6 +30,7 @@ class TransferDraft {
     this.recipientCountry,
     this.memo,
     this.quote,
+    this.isCashDropTransfer = false,
   });
 
   TransferDraft copyWith({
@@ -43,6 +45,7 @@ class TransferDraft {
     String? recipientCountry,
     String? memo,
     TransferQuote? quote,
+    bool? isCashDropTransfer,
   }) => TransferDraft(
     currency: currency ?? this.currency,
     amount: amount ?? this.amount,
@@ -55,6 +58,7 @@ class TransferDraft {
     recipientCountry: recipientCountry ?? this.recipientCountry,
     memo: memo ?? this.memo,
     quote: quote ?? this.quote,
+    isCashDropTransfer: isCashDropTransfer ?? this.isCashDropTransfer,
   );
 }
 

@@ -45,6 +45,7 @@ class _UnlockDailyCashPageState extends ConsumerState<UnlockDailyCashPage> {
   final FocusNode _ninFocusNode = FocusNode();
   bool _ninFilled = false;
   bool _redirecting = false;
+  bool _checkingAccess = true;
   bool _verifying = false;
 
   @override
@@ -53,15 +54,41 @@ class _UnlockDailyCashPageState extends ConsumerState<UnlockDailyCashPage> {
     final user = ref.read(currentUserProvider);
     debugPrint('[Unlock] user.avatarUrl = ${user?.avatarUrl}');
 
-    // If the user already has a residence, skip the unlock screen.
+    // Existing residence and verified NIN users can go straight to Daily Bread.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final bread = ref.read(dailyBreadProvider).valueOrNull;
-      if (bread?.residence.exists == true) {
-        _redirecting = true;
-        context.go(Routes.dailyBread);
-      }
+      _checkDailyBreadAccess();
     });
+  }
+
+  Future<void> _checkDailyBreadAccess() async {
+    var hasResidence = false;
+    try {
+      final bread = await ref.read(dailyBreadProvider.future);
+      hasResidence = bread.residence.exists;
+    } catch (_) {
+      // A residence lookup failure should not prevent the NIN screen from
+      // being shown; the user can still complete the NIN flow.
+    }
+
+    var ninVerified = false;
+    try {
+      final status = await ref.read(transfaApiProvider).getKycStatus();
+      ninVerified = status['ninVerified'] == true;
+    } catch (_) {
+      // Keep the NIN screen available if the status check cannot complete.
+    }
+
+    if (!mounted) return;
+    if (hasResidence || ninVerified) {
+      setState(() {
+        _redirecting = true;
+        _checkingAccess = false;
+      });
+      context.go(Routes.dailyBread);
+      return;
+    }
+    setState(() => _checkingAccess = false);
   }
 
   @override
@@ -73,7 +100,7 @@ class _UnlockDailyCashPageState extends ConsumerState<UnlockDailyCashPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_redirecting) {
+    if (_redirecting || _checkingAccess) {
       return const Scaffold(
         backgroundColor: _boardWhite,
         body: Center(child: CircularProgressIndicator()),
@@ -468,7 +495,13 @@ class _UnlockDailyCashPageState extends ConsumerState<UnlockDailyCashPage> {
     if (!mounted) return;
     setState(() => _verifying = false);
 
-    final otpReference = verifyResult['otpReference']?.toString() ?? '';
+    if (verifyResult['ninVerified'] == true ||
+        verifyResult['otpRequired'] != true) {
+      _continueToDailyBread();
+      return;
+    }
+
+    var otpReference = verifyResult['otpReference']?.toString() ?? '';
     final maskedPhone =
         verifyResult['maskedPhone']?.toString() ??
         verifyResult['phone']?.toString() ??
@@ -497,7 +530,8 @@ class _UnlockDailyCashPageState extends ConsumerState<UnlockDailyCashPage> {
         maskedPhone: maskedPhone,
         onCancel: () => Navigator.of(dialogContext).pop(false),
         onResend: () async {
-          await api.resendNinOtp(otpReference);
+          final result = await api.resendNinOtp(otpReference);
+          otpReference = result['otpReference']?.toString() ?? otpReference;
         },
         onCodeSubmitted: (code) async {
           try {
@@ -506,6 +540,7 @@ class _UnlockDailyCashPageState extends ConsumerState<UnlockDailyCashPage> {
               otp: code,
             );
             final success =
+                result['ninVerified'] == true ||
                 result['verified'] == true ||
                 result['success'] == true ||
                 result['status'] == 'verified';
@@ -528,9 +563,14 @@ class _UnlockDailyCashPageState extends ConsumerState<UnlockDailyCashPage> {
     );
 
     if (verified == true && mounted) {
-      ref.invalidate(dailyBreadProvider);
-      context.go(Routes.dailyBread);
+      _continueToDailyBread();
     }
+  }
+
+  void _continueToDailyBread() {
+    ref.invalidate(profileProvider);
+    ref.invalidate(dailyBreadProvider);
+    if (mounted) context.go(Routes.dailyBread);
   }
 
   // ── Bottom nav ───────────────────────────────────────────────

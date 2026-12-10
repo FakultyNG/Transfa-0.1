@@ -122,9 +122,7 @@ class _TransferConfirmScreenState extends ConsumerState<TransferConfirmScreen> {
     final draft = ref.read(transferDraftProvider);
     try {
       final repo = ref.read(transferRepositoryProvider);
-      final isInternal =
-          draft.bankName == 'Transfa' &&
-          (draft.recipientAccount ?? '').isNotEmpty;
+      final isInternal = draft.isCashDropTransfer;
 
       late final AppTransaction tx;
 
@@ -138,7 +136,8 @@ class _TransferConfirmScreenState extends ConsumerState<TransferConfirmScreen> {
         );
         tx = await api.confirmInternalTransfer(
           quoteId: quote.quoteId,
-          passcode: passcode ?? '',
+          passcode: passcode,
+          biometricDeviceId: biometricDeviceId,
           narration: draft.memo ?? 'CashDrop payment',
         );
       } else {

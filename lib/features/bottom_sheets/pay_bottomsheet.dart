@@ -74,6 +74,8 @@ class _PaySheetState extends ConsumerState<PaySheet> {
   bool _accountSheetOpen = false;
   String? _lastSuggestedAccount;
 
+  bool get _isCashDrop => ref.read(transferDraftProvider).isCashDropTransfer;
+
   double get _totalAmount {
     final amount = double.tryParse(widget.amount.replaceAll(',', '')) ?? 0;
     return _quote?.total ?? amount;
@@ -85,6 +87,16 @@ class _PaySheetState extends ConsumerState<PaySheet> {
   void initState() {
     super.initState();
     _memoController.text = widget.memo;
+    final draft = ref.read(transferDraftProvider);
+    if (draft.isCashDropTransfer) {
+      _accountController.text = draft.recipientAccount ?? '';
+      _selectedAccountNumber = draft.recipientAccount ?? '';
+      _selectedRecipientName = draft.recipientName ?? '';
+      _selectedBank = 'CashDrop';
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadCashDropQuote();
+      });
+    }
   }
 
   @override
@@ -233,9 +245,47 @@ class _PaySheetState extends ConsumerState<PaySheet> {
   }
 
   Future<void> _confirmTransfer() async {
-    if (_quote == null) await _loadQuote(showResolvedSheet: false);
-    if (!mounted || _quote == null || _selectedBankModel == null) return;
+    if (_isCashDrop) {
+      if (_quote == null) await _loadCashDropQuote();
+      if (!mounted || _quote == null) return;
+    } else {
+      if (_quote == null) await _loadQuote(showResolvedSheet: false);
+      if (!mounted || _quote == null || _selectedBankModel == null) return;
+    }
     await _authorizeAndConfirm();
+  }
+
+  Future<void> _loadCashDropQuote() async {
+    final draft = ref.read(transferDraftProvider);
+    final phoneNumber = draft.recipientAccount;
+    final amount = double.tryParse(widget.amount.replaceAll(',', '')) ?? 0;
+    if (!_isCashDrop ||
+        phoneNumber == null ||
+        phoneNumber.isEmpty ||
+        amount <= 0) {
+      return;
+    }
+    setState(() => _loading = true);
+    try {
+      final quote = await ref
+          .read(transfaApiProvider)
+          .quoteInternalTransfer(
+            receiverPhoneNumber: phoneNumber,
+            amount: amount,
+            narration: _memoController.text.trim().isEmpty
+                ? 'CashDrop payment'
+                : _memoController.text.trim(),
+          );
+      if (mounted) setState(() => _quote = quote);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _showResolvedAccountSheet(
@@ -279,7 +329,9 @@ class _PaySheetState extends ConsumerState<PaySheet> {
   }
 
   TransferDraft? _prepareTransferDraft() {
-    if (_quote == null || _selectedBankModel == null) return null;
+    if (_quote == null || (!_isCashDrop && _selectedBankModel == null)) {
+      return null;
+    }
     final amount = double.tryParse(widget.amount.replaceAll(',', '')) ?? 0;
     final draft = TransferDraft(
       currency: TxCurrency.ngn,
@@ -287,9 +339,10 @@ class _PaySheetState extends ConsumerState<PaySheet> {
       recipientName: _selectedRecipientName,
       recipientAccount: _selectedAccountNumber,
       bankName: _selectedBank,
-      bankCode: _selectedBankModel!.code,
+      bankCode: _selectedBankModel?.code,
       memo: _memoController.text.trim(),
       quote: _quote,
+      isCashDropTransfer: _isCashDrop,
     );
     ref.read(transferDraftProvider.notifier).state = draft;
     return draft;
@@ -338,17 +391,26 @@ class _PaySheetState extends ConsumerState<PaySheet> {
     String? biometricDeviceId,
   }) async {
     try {
-      final transaction = await ref
-          .read(transferRepositoryProvider)
-          .confirm(
-            quote: draft.quote!,
-            passcode: passcode,
-            biometricDeviceId: biometricDeviceId,
-            recipientName: draft.recipientName!,
-            recipientAccount: draft.recipientAccount,
-            bankName: draft.bankName,
-            memo: draft.memo,
-          );
+      final transaction = draft.isCashDropTransfer
+          ? await ref
+                .read(transfaApiProvider)
+                .confirmInternalTransfer(
+                  quoteId: draft.quote!.quoteId,
+                  passcode: passcode,
+                  biometricDeviceId: biometricDeviceId,
+                  narration: draft.memo ?? 'CashDrop payment',
+                )
+          : await ref
+                .read(transferRepositoryProvider)
+                .confirm(
+                  quote: draft.quote!,
+                  passcode: passcode,
+                  biometricDeviceId: biometricDeviceId,
+                  recipientName: draft.recipientName!,
+                  recipientAccount: draft.recipientAccount,
+                  bankName: draft.bankName,
+                  memo: draft.memo,
+                );
       ref.invalidate(walletProvider);
       ref.invalidate(transactionsProvider);
       if (mounted) await _openTransferReceipt(transaction, draft);
@@ -661,11 +723,14 @@ class _PaySheetState extends ConsumerState<PaySheet> {
                                 child: TextField(
                                   controller: _accountController,
                                   keyboardType: TextInputType.number,
-                                  maxLength: 10,
+                                  maxLength: _isCashDrop ? 15 : 10,
                                   inputFormatters: [
                                     FilteringTextInputFormatter.digitsOnly,
                                   ],
-                                  onChanged: _accountChanged,
+                                  onChanged: _isCashDrop
+                                      ? null
+                                      : _accountChanged,
+                                  readOnly: _isCashDrop,
                                   style: const TextStyle(
                                     fontFamily: 'Roboto',
                                     fontWeight: FontWeight.w400,
@@ -675,7 +740,9 @@ class _PaySheetState extends ConsumerState<PaySheet> {
                                   ),
                                   decoration: InputDecoration(
                                     counterText: '',
-                                    hintText: 'Account number...',
+                                    hintText: _isCashDrop
+                                        ? 'Transfer phone number...'
+                                        : 'Account number...',
                                     border: InputBorder.none,
                                     isDense: true,
                                   ),
@@ -711,84 +778,87 @@ class _PaySheetState extends ConsumerState<PaySheet> {
                         // standalone picker (ChooseBankScreen) since
                         // bank choice for the active flow now happens
                         // inside SingleAccountSheet instead.
-                        GestureDetector(
-                          onTap: _chooseLiveBank,
-                          child: Container(
-                            height: 62,
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFCFCFB),
-                              borderRadius: BorderRadius.circular(35),
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                if (_selectedBank.isNotEmpty)
-                                  BankLogo(
-                                    bankName: _selectedBank,
-                                    bankCode: _selectedBankModel?.code,
-                                    size: 30,
-                                  )
-                                else
+                        if (!_isCashDrop)
+                          GestureDetector(
+                            onTap: _chooseLiveBank,
+                            child: Container(
+                              height: 62,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFCFCFB),
+                                borderRadius: BorderRadius.circular(35),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  if (_selectedBank.isNotEmpty)
+                                    BankLogo(
+                                      bankName: _selectedBank,
+                                      bankCode: _selectedBankModel?.code,
+                                      size: 30,
+                                    )
+                                  else
+                                    Container(
+                                      width: 30,
+                                      height: 30,
+                                      decoration: BoxDecoration(
+                                        gradient: _selectedBank.isNotEmpty
+                                            ? LinearGradient(
+                                                begin: Alignment.topCenter,
+                                                end: Alignment.bottomCenter,
+                                                colors: [
+                                                  _selectedBankGradient1 ??
+                                                      const Color(0xFFFFFFFF),
+                                                  _selectedBankGradient2 ??
+                                                      const Color(0xFFFFFFFF),
+                                                ],
+                                              )
+                                            : const LinearGradient(
+                                                begin: Alignment.topCenter,
+                                                end: Alignment.bottomCenter,
+                                                colors: [
+                                                  Color(0xFF07B826),
+                                                  Color(0xFF4EE659),
+                                                ],
+                                              ),
+                                        borderRadius: BorderRadius.circular(35),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: _getBankIcon(),
+                                    ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      _selectedBank.isEmpty
+                                          ? 'Bank Center'
+                                          : _selectedBank,
+                                      style: TextStyle(
+                                        fontFamily: 'Roboto',
+                                        fontWeight: FontWeight.w400,
+                                        fontSize: 17,
+                                        letterSpacing: 0.02,
+                                        color: _selectedBank.isEmpty
+                                            ? const Color(0xFF8A8A8C)
+                                            : Colors.black,
+                                      ),
+                                    ),
+                                  ),
                                   Container(
-                                    width: 30,
-                                    height: 30,
-                                    decoration: BoxDecoration(
-                                      gradient: _selectedBank.isNotEmpty
-                                          ? LinearGradient(
-                                              begin: Alignment.topCenter,
-                                              end: Alignment.bottomCenter,
-                                              colors: [
-                                                _selectedBankGradient1 ??
-                                                    const Color(0xFFFFFFFF),
-                                                _selectedBankGradient2 ??
-                                                    const Color(0xFFFFFFFF),
-                                              ],
-                                            )
-                                          : const LinearGradient(
-                                              begin: Alignment.topCenter,
-                                              end: Alignment.bottomCenter,
-                                              colors: [
-                                                Color(0xFF07B826),
-                                                Color(0xFF4EE659),
-                                              ],
-                                            ),
-                                      borderRadius: BorderRadius.circular(35),
-                                    ),
+                                    width: 20,
+                                    height: 20,
                                     alignment: Alignment.center,
-                                    child: _getBankIcon(),
-                                  ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    _selectedBank.isEmpty
-                                        ? 'Bank Center'
-                                        : _selectedBank,
-                                    style: TextStyle(
-                                      fontFamily: 'Roboto',
-                                      fontWeight: FontWeight.w400,
-                                      fontSize: 17,
-                                      letterSpacing: 0.02,
-                                      color: _selectedBank.isEmpty
-                                          ? const Color(0xFF8A8A8C)
-                                          : Colors.black,
+                                    child: SvgPicture.asset(
+                                      Assets.context,
+                                      width: 12,
+                                      height: 16,
                                     ),
                                   ),
-                                ),
-                                Container(
-                                  width: 20,
-                                  height: 20,
-                                  alignment: Alignment.center,
-                                  child: SvgPicture.asset(
-                                    Assets.context,
-                                    width: 12,
-                                    height: 16,
-                                  ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
-                        ),
                         const SizedBox(height: 20),
 
                         // Send Amount Field

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:camera/camera.dart';
@@ -45,6 +46,8 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
   bool _initializingCamera = false;
   _CashDropMode _mode = _CashDropMode.receive;
   CameraController? _cameraController;
+  Timer? _autoScanTimer;
+  bool _scanInFlight = false;
 
   void _reopenCashDrop() {
     // Navigate back to the CashDrop overlay and put it in "pay" mode so the
@@ -59,6 +62,7 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
 
   @override
   void dispose() {
+    _autoScanTimer?.cancel();
     _cameraController?.dispose();
     _slideController.dispose();
     super.dispose();
@@ -89,6 +93,7 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
         return;
       }
       setState(() => _cameraController = controller);
+      _scheduleAutomaticScan();
     } catch (error) {
       _message(userFacingError(error));
     } finally {
@@ -97,6 +102,8 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
   }
 
   Future<void> _stopCamera() async {
+    _autoScanTimer?.cancel();
+    _autoScanTimer = null;
     final controller = _cameraController;
     _cameraController = null;
     if (mounted) setState(() {});
@@ -117,6 +124,16 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
       setState(() => _mode = _CashDropMode.pay);
     }
     await _startCamera();
+    _scheduleAutomaticScan();
+  }
+
+  void _scheduleAutomaticScan() {
+    if (!mounted || _mode != _CashDropMode.pay) return;
+    if (_cameraController?.value.isInitialized != true) return;
+    _autoScanTimer?.cancel();
+    _autoScanTimer = Timer.periodic(const Duration(milliseconds: 1400), (_) {
+      _scan(automatic: true);
+    });
   }
 
   Future<void> _setEnabled(bool enabled) async {
@@ -141,10 +158,11 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
     }
   }
 
-  Future<void> _scan() async {
+  Future<void> _scan({bool automatic = false}) async {
+    if (_scanInFlight) return;
     final config = await ref.read(cashDropConfigProvider.future);
     if (!config.featureEnabled) {
-      _message('CashDrop is not available yet.');
+      if (!automatic) _message('CashDrop is not available yet.');
       return;
     }
     if (_mode != _CashDropMode.pay) {
@@ -153,10 +171,11 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
     }
     final controller = _cameraController;
     if (controller == null || !controller.value.isInitialized) {
-      await _startCamera();
+      if (!automatic) await _startCamera();
       return;
     }
 
+    _scanInFlight = true;
     setState(() => _loading = true);
     CashDropMatch? match;
     String? errorMessage;
@@ -170,10 +189,14 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
     } catch (e) {
       errorMessage = userFacingError(e);
     } finally {
+      _scanInFlight = false;
       if (mounted) setState(() => _loading = false);
     }
 
     if (!mounted) return;
+    if (automatic && match == null) return;
+    _autoScanTimer?.cancel();
+    _autoScanTimer = null;
     Navigator.of(context).pop();
 
     final user = ref.read(currentUserProvider);
@@ -199,9 +222,10 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
           ref.read(transferDraftProvider.notifier).state = TransferDraft(
             currency: TxCurrency.ngn,
             recipientName: match.displayName,
-            recipientAccount: match.accountNumber,
-            bankName: match.bankName,
+            recipientAccount: match.phoneNumber,
+            bankName: 'CashDrop',
             memo: 'CashDrop payment',
+            isCashDropTransfer: true,
           );
           if (mounted) context.push(Routes.amount);
         },

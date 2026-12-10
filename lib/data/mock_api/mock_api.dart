@@ -99,7 +99,8 @@ class MockApi implements TransfaApi {
   @override
   Future<AppTransaction> confirmInternalTransfer({
     required String quoteId,
-    required String passcode,
+    String? passcode,
+    String? biometricDeviceId,
     required String narration,
   }) async => AppTransaction(
     id: quoteId,
@@ -351,6 +352,7 @@ class MockApi implements TransfaApi {
     'bvnVerified': true,
     'selfieVerified': true,
     'walletEligible': true,
+    'ninVerified': true,
   });
 
   @override
@@ -814,6 +816,7 @@ class MockApi implements TransfaApi {
   Future<CashDropMatch> resolveCashDrop(String scannedImageBase64) => _delay(
     const CashDropMatch(
       receiverId: 'usr_receiver_mock',
+      phoneNumber: '08012345678',
       displayName: 'Demo Recipient',
       bankName: 'Wema Bank',
       accountNumber: '1234567890',
