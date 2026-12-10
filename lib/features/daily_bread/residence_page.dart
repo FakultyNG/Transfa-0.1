@@ -4,11 +4,11 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:transfa/core/constants/assets.dart';
 import 'package:transfa/core/router/routes.dart';
+import 'package:transfa/core/utils/error_messages.dart';
 
+import '../../data/models/residence.dart';
 import 'residence_config.dart';
-
-/// Holds the user's saved residence. `null` until they save one from the Add state.
-final savedResidenceProvider = StateProvider<ResidenceConfig?>((ref) => null);
+import 'residence_provider.dart';
 
 class ResidencePage extends ConsumerStatefulWidget {
   final ResidenceConfig config;
@@ -43,22 +43,22 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
     colors: [Color(0xFF30D158), Color(0xFF009A49)],
   );
 
-  // ── Input controllers (Add state only) ───────────────────────
   final _addressController = TextEditingController();
   final _postalController = TextEditingController();
   final _cityController = TextEditingController();
   final _stateController = TextEditingController();
   final _landmarkController = TextEditingController();
 
+  bool _saving = false;
+
   @override
   void initState() {
     super.initState();
-    // Pre-fill from an existing saved residence if any.
-    final saved = ref.read(savedResidenceProvider);
-    _addressController.text = saved?.address ?? '';
+    final saved = ref.read(residenceProvider).valueOrNull;
+    _addressController.text = saved?.addressLine ?? '';
     _postalController.text = saved?.postalCode ?? '';
     _cityController.text = saved?.city ?? '';
-    _stateController.text = saved?.stateName ?? '';
+    _stateController.text = saved?.state ?? '';
     _landmarkController.text = saved?.landmark ?? '';
   }
 
@@ -107,9 +107,7 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
     );
   }
 
-  // ============================================================
-  // Header Card (330 × 190)
-  // ============================================================
+  // ── Header ───────────────────────────────────────────────────
   Widget _buildHeaderCard() {
     return Container(
       width: 330,
@@ -149,15 +147,12 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
     );
   }
 
-  // ============================================================
-  // ADD state body — text fields + info card + continue
-  // ============================================================
+  // ── Add body ─────────────────────────────────────────────────
   Widget _buildAddBody() {
     return SizedBox(
       width: 330,
       child: Column(
         children: [
-          // "I live at..." input card
           Container(
             width: 330,
             padding: const EdgeInsets.all(20),
@@ -191,7 +186,6 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
             ),
           ),
           const SizedBox(height: 20),
-          // Postal code
           _labeledField(
             label: 'Postal code',
             controller: _postalController,
@@ -199,28 +193,24 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
             keyboardType: TextInputType.number,
           ),
           const SizedBox(height: 14),
-          // City
           _labeledField(
             label: 'City',
             controller: _cityController,
             hint: 'Little Tokyo',
           ),
           const SizedBox(height: 14),
-          // State
           _labeledField(
             label: 'State',
             controller: _stateController,
             hint: 'Abuja (FCT)',
           ),
           const SizedBox(height: 14),
-          // Landmark
           _labeledField(
             label: 'Landmark',
             controller: _landmarkController,
             hint: 'Eagle Square',
           ),
           const SizedBox(height: 30),
-          // Info card (unchanged)
           Container(
             width: 330,
             padding: const EdgeInsets.all(20),
@@ -261,35 +251,50 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
             ),
           ),
           const SizedBox(height: 24),
-          // Continue button
-          GestureDetector(
-            onTap: _handleSave,
-            child: Container(
-              width: 330,
-              height: 58,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(35),
-                gradient: _amazonGreenGradient,
-              ),
-              child: const Text(
-                'Continue',
-                style: TextStyle(
-                  fontFamily: 'Roboto',
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.02,
-                  color: _glassWhite,
-                ),
-              ),
-            ),
-          ),
+          _buildSaveButton(),
         ],
       ),
     );
   }
 
-  /// Single-line input helper
+  Widget _buildSaveButton() {
+    return GestureDetector(
+      onTap: _saving ? null : _handleSave,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 150),
+        opacity: _saving ? 0.7 : 1.0,
+        child: Container(
+          width: 330,
+          height: 58,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(35),
+            gradient: _amazonGreenGradient,
+          ),
+          child: _saving
+              ? const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                  ),
+                )
+              : const Text(
+                  'Continue',
+                  style: TextStyle(
+                    fontFamily: 'Roboto',
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.02,
+                    color: _glassWhite,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
   Widget _labeledField({
     required String label,
     required TextEditingController controller,
@@ -348,7 +353,6 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
     );
   }
 
-  /// Multi-line input helper (address)
   Widget _inputField({
     required TextEditingController controller,
     required String hint,
@@ -382,39 +386,102 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
     );
   }
 
-  // ============================================================
-  // MY state body — read from saved provider + edit button
-  // ============================================================
   Widget _buildMyBody() {
-    final saved = ref.watch(savedResidenceProvider);
-    final shown = saved ?? widget.config;
+    final asyncResidence = ref.watch(residenceProvider);
 
-    return SizedBox(
-      width: 330,
-      child: Column(
-        children: [
-          _buildHomeAddressCard(shown),
-          const SizedBox(height: 20),
-          _buildStateInfoCard(shown),
-          const SizedBox(height: 20),
-          _buildLandmarkCard(shown),
-          const SizedBox(height: 20),
-          _buildCountryCard(shown),
-          const SizedBox(height: 24),
-          _buildEditButton(),
-        ],
+    return asyncResidence.when(
+      // 1. Initial fetch (GET /api/v1/residence) in flight
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 80),
+        child: Center(child: CircularProgressIndicator()),
       ),
+
+      // 2. Fetch failed — show the error and a retry button
+      error: (error, _) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 60, horizontal: 20),
+        child: Column(
+          children: [
+            Text(
+              userFacingError(error),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'Roboto',
+                fontSize: 16,
+                fontWeight: FontWeight.w400,
+                height: 1.5,
+                color: _buttonGrey,
+              ),
+            ),
+            const SizedBox(height: 16),
+            GestureDetector(
+              onTap: () => ref.read(residenceProvider.notifier).refresh(),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(35),
+                  gradient: _amazonGreenGradient,
+                ),
+                child: const Text(
+                  'Retry',
+                  style: TextStyle(
+                    fontFamily: 'Roboto',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.02,
+                    color: _glassWhite,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+
+      // 3. Data — either a saved residence or `null` (none yet)
+      data: (residence) {
+        if (residence == null) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 60),
+            child: Text(
+              'No residence saved yet.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Roboto',
+                fontSize: 16,
+                fontWeight: FontWeight.w400,
+                height: 1.5,
+                color: _buttonGrey,
+              ),
+            ),
+          );
+        }
+
+        return SizedBox(
+          width: 330,
+          child: Column(
+            children: [
+              _buildHomeAddressCard(residence),
+              const SizedBox(height: 20),
+              _buildStateInfoCard(residence),
+              const SizedBox(height: 20),
+              _buildLandmarkCard(residence),
+              const SizedBox(height: 20),
+              _buildCountryCard(residence),
+              const SizedBox(height: 24),
+              _buildEditButton(),
+            ],
+          ),
+        );
+      },
     );
   }
 
-  /// "Update details" — navigates back to the Add state (pre-filled)
   Widget _buildEditButton() {
     return GestureDetector(
-      onTap: () {
-        // Push a fresh Add page. Its initState reads savedResidenceProvider,
-        // so all fields are pre-filled with the current values.
-        context.push(Routes.residenceAdd);
-      },
+      onTap: () => context.push(Routes.residenceAdd),
       child: Container(
         width: 330,
         height: 58,
@@ -437,7 +504,7 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
     );
   }
 
-  Widget _buildHomeAddressCard(ResidenceConfig shown) {
+  Widget _buildHomeAddressCard(Residence shown) {
     return Container(
       width: 330,
       padding: const EdgeInsets.all(20),
@@ -463,7 +530,7 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
           ),
           const SizedBox(height: 4),
           Text(
-            shown.address.isEmpty ? '—' : shown.address,
+            shown.addressLine.isEmpty ? '—' : shown.addressLine,
             style: const TextStyle(
               fontFamily: 'Roboto',
               fontSize: 20,
@@ -478,7 +545,7 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
     );
   }
 
-  Widget _buildStateInfoCard(ResidenceConfig shown) {
+  Widget _buildStateInfoCard(Residence shown) {
     return Container(
       width: 330,
       padding: const EdgeInsets.all(6),
@@ -503,7 +570,7 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
           _buildInfoRow(
             icon: Image.asset(Assets.government, width: 30, height: 30),
             label: 'State',
-            value: shown.stateName.isEmpty ? '—' : shown.stateName,
+            value: shown.state.isEmpty ? '—' : shown.state,
           ),
         ],
       ),
@@ -565,7 +632,7 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
     );
   }
 
-  Widget _buildLandmarkCard(ResidenceConfig shown) {
+  Widget _buildLandmarkCard(Residence shown) {
     return Container(
       width: 330,
       padding: const EdgeInsets.all(6),
@@ -615,7 +682,7 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
     );
   }
 
-  Widget _buildCountryCard(ResidenceConfig shown) {
+  Widget _buildCountryCard(Residence shown) {
     return Container(
       width: 330,
       padding: const EdgeInsets.all(6),
@@ -674,10 +741,8 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
     );
   }
 
-  // ============================================================
-  // Save handler — persists inputs, navigates to My Residence
-  // ============================================================
-  void _handleSave() {
+  // ── Save handler ─────────────────────────────────────────────
+  Future<void> _handleSave() async {
     final address = _addressController.text.trim();
     final postal = _postalController.text.trim();
     final city = _cityController.text.trim();
@@ -691,24 +756,40 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
       return;
     }
 
-    final saved = ResidenceConfig.my(
-      address: address,
+    final payload = Residence(
+      addressLine: address,
       postalCode: postal,
       city: city,
-      stateName: state,
+      state: state,
       landmark: landmark,
+      country: 'Nigeria',
     );
 
-    ref.read(savedResidenceProvider.notifier).state = saved;
+    final alreadyExists = ref.read(residenceProvider).valueOrNull != null;
 
-    // Push the My Residence state (also works if the router ignores `extra`
-    // because My body reads from the provider first).
-    context.push(Routes.residenceMy, extra: saved);
+    setState(() => _saving = true);
+    try {
+      final notifier = ref.read(residenceProvider.notifier);
+      if (alreadyExists) {
+        await notifier.patch(payload);
+      } else {
+        await notifier.save(payload);
+      }
+      await Future<void>.delayed(Duration.zero);
+
+      if (!mounted) return;
+      context.push(Routes.residenceMy);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
-  // ============================================================
-  // Bottom nav
-  // ============================================================
+  // ── Bottom nav ───────────────────────────────────────────────
   Widget _buildBottomNav(BuildContext context) {
     if (_isAdd) {
       return SizedBox(

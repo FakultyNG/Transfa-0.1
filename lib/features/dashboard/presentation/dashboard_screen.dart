@@ -217,10 +217,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                 width: itemWidth,
                                 child: _HomeAppIcon(
                                   label: 'Settings',
-                                  badgeCount: unreadSupportCount,
                                   // background: const Color(0xFF1976FF),
                                   iconScale: 2,
-                                  onTap: () => context.push(Routes.support),
+                                  onTap: () => context.push(Routes.settings),
                                   child: Image.asset(
                                     Assets.settingsHome,
                                     fit: BoxFit.contain,

@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 
 import '../models/auth.dart';
 import '../models/bank.dart';
@@ -15,6 +17,8 @@ import 'api_client.dart';
 import 'api_exception.dart';
 import 'session_store.dart';
 import 'transfa_api.dart';
+import '../models/residence.dart';
+import '../models/daily_bread.dart';
 
 class RestTransfaApi implements TransfaApi {
   RestTransfaApi({
@@ -381,10 +385,195 @@ class RestTransfaApi implements TransfaApi {
   }
 
   @override
+  Future<Residence?> getResidence() async {
+    final response = await _client.get('$_api/residence');
+
+    final root = _requiredMap(response);
+
+    // Explicit exists=false path — the backend contract mentions it even
+    // though the 200 sample doesn't include it.
+    if (root['exists'] == false) {
+      return null;
+    }
+
+    final data = root['data'];
+    if (data is! Map || data.isEmpty) {
+      return null;
+    }
+
+    // Some backends return `data: {}` when nothing is saved — treat that
+    // as null too so the UI shows the empty Add form.
+    final addressLine = data['addressLine'];
+    if (addressLine is! String || addressLine.trim().isEmpty) {
+      return null;
+    }
+
+    return Residence.fromJson(_requiredMap(data));
+  }
+
+  @override
+  Future<Residence> createResidence({
+    required String addressLine,
+    required String postalCode,
+    required String city,
+    required String state,
+    required String landmark,
+    required String country,
+  }) async {
+    final data = _dataMap(
+      await _client.post(
+        '$_api/residence',
+        data: {
+          'addressLine': addressLine,
+          'postalCode': postalCode,
+          'city': city,
+          'state': state,
+          'landmark': landmark,
+          'country': country,
+        },
+      ),
+    );
+    return Residence.fromJson(data);
+  }
+
+  @override
+  Future<Residence> updateResidence({
+    String? addressLine,
+    String? postalCode,
+    String? city,
+    String? state,
+    String? landmark,
+    String? country,
+  }) async {
+    final data = _dataMap(
+      await _client.patch(
+        '$_api/residence',
+        data: {
+          if (addressLine != null) 'addressLine': addressLine,
+          if (postalCode != null) 'postalCode': postalCode,
+          if (city != null) 'city': city,
+          if (state != null) 'state': state,
+          if (landmark != null) 'landmark': landmark,
+          if (country != null) 'country': country,
+        },
+      ),
+    );
+    return Residence.fromJson(data);
+  }
+
+  @override
+  Future<void> deleteResidence() async {
+    _data(await _client.delete('$_api/residence'));
+  }
+
+  @override
+  Future<DailyBread> getDailyBread({String? type}) async {
+    final data = _dataMap(
+      await _client.get(
+        '$_api/daily-bread',
+        queryParameters: {if (type != null && type.isNotEmpty) 'type': type},
+      ),
+    );
+    return DailyBread.fromJson(data);
+  }
+
+  @override
+  Future<DailyBreadUnreadCounts> getDailyBreadUnreadCounts() async {
+    final data = _dataMap(await _client.get('$_api/daily-bread/unread-counts'));
+    return DailyBreadUnreadCounts.fromJson(data);
+  }
+
+  @override
+  Future<List<DataPlan>> listDataPlans() async {
+    final data = _dataMap(await _client.get('$_api/daily-bread/data-plans'));
+    final plans = data['plans'];
+    if (plans is! List) {
+      throw const ApiException(
+        message: 'The data plan response was not valid.',
+      );
+    }
+    return plans
+        .whereType<Map>()
+        .map((item) => DataPlan.fromJson(Map<String, dynamic>.from(item)))
+        .toList();
+  }
+
+  @override
+  Future<DailyBreadGift> getDailyBreadGift(String id) async {
+    final data = _dataMap(await _client.get('$_api/daily-bread/$id'));
+    return DailyBreadGift.fromJson(data);
+  }
+
+  @override
+  Future<Map<String, dynamic>> openDailyBreadGift(String id) async {
+    final data = _dataMap(await _client.patch('$_api/daily-bread/$id/open'));
+    return data;
+  }
+
+  @override
+  Future<Map<String, dynamic>> confirmDailyBreadResidence(String id) async {
+    final data = _dataMap(
+      await _client.post('$_api/daily-bread/$id/confirm-residence'),
+    );
+    return data;
+  }
+
+  @override
   Future<Map<String, dynamic>> verifyNin(String nin) async {
     return _dataMap(
       await _client.post('$_api/kyc/nin/verify', data: {'nin': nin}),
     );
+  }
+
+  @override
+  Future<Map<String, dynamic>> verifyNinFace({
+    required String nin,
+    required String? avatarUrl,
+  }) async {
+    debugPrint(
+      '[NIN] verifyNinFace called — nin length=${nin.length}, '
+      'avatarUrl=$avatarUrl',
+    );
+
+    String? avatarBase64;
+    if (avatarUrl != null && avatarUrl.isNotEmpty) {
+      try {
+        debugPrint('[NIN] fetching avatar: $avatarUrl');
+        final response = await Dio().get<List<int>>(
+          avatarUrl,
+          options: Options(responseType: ResponseType.bytes),
+        );
+        final bytes = response.data;
+        if (bytes != null && bytes.isNotEmpty) {
+          avatarBase64 = base64Encode(bytes);
+          debugPrint(
+            '[NIN] avatar bytes: ${bytes.length}, '
+            'base64 length: ${avatarBase64.length}',
+          );
+        } else {
+          debugPrint('[NIN] avatar bytes empty — response.data is null or []');
+        }
+      } catch (e) {
+        debugPrint('[NIN] avatar fetch failed: $e (falling back to NIN-only)');
+      }
+    } else {
+      debugPrint('[NIN] avatarUrl is null/empty — skipping avatar fetch');
+    }
+
+    debugPrint('[NIN] POST /kyc/nin/verify with face=${avatarBase64 != null}');
+
+    final result = _dataMap(
+      await _client.post(
+        '$_api/kyc/nin/verify',
+        data: {
+          'nin': nin,
+          if (avatarBase64 != null) 'faceImageBase64': avatarBase64,
+        },
+      ),
+    );
+
+    debugPrint('[NIN] verify response: $result');
+    return result;
   }
 
   @override
@@ -924,6 +1113,61 @@ class RestTransfaApi implements TransfaApi {
           ),
         ),
       );
+
+  @override
+  Future<TransferQuote> quoteInternalTransfer({
+    required String receiverPhoneNumber,
+    required double amount,
+    required String narration,
+  }) async {
+    final data = _dataMap(
+      await _client.post(
+        '$_api/transfers/internal/quote',
+        data: {
+          'receiverPhoneNumber': receiverPhoneNumber,
+          'amount': amount,
+          'narration': narration,
+        },
+      ),
+    );
+    return TransferQuote.fromJson(data);
+  }
+
+  @override
+  Future<AppTransaction> confirmInternalTransfer({
+    required String quoteId,
+    required String passcode,
+    required String narration,
+  }) async {
+    final data = _dataMap(
+      await _client.post(
+        '$_api/transfers/internal/confirm',
+        data: {
+          'quoteId': quoteId,
+          'passcode': passcode,
+          'narration': narration,
+          'paymentSource': 'main_wallet',
+        },
+        headers: {'Idempotency-Key': quoteId},
+      ),
+    );
+    return AppTransaction.fromJson({
+      ...data,
+      'id': data['transactionId'] ?? quoteId,
+      'type': 'debit',
+      'currency': 'NGN',
+      'amount': data['amount'] ?? 0,
+      'ngn_amount': data['amount'] ?? 0,
+      'fee': 0,
+      'total_debit': data['amount'] ?? 0,
+      'reference': data['reference'],
+      'counterparty_name': data['receiverName'] ?? '',
+      'counterparty_account': data['receiverPhoneNumber'],
+      'bank_name': 'Transfa',
+      'memo': narration,
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
 
   @override
   Future<SupportTicket> createSupportTicket({

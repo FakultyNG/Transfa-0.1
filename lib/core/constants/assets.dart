@@ -10,6 +10,7 @@ class Assets {
   static const logoSmall = '$_icon/Vector.svg';
   static const logoSmallWhite = '$_icon/Transfa Life.svg';
   static const logoWordmark = '$_icon/Logo.svg';
+  static const arrowDownWhite = '$_icon/arrowDownWhite.svg';
   static const appIconTransfa = '$_img/app_icon_transfa.png';
   static const appIconSupport = '$_img/app_icon_support.png';
   static const swiftLogo = "$_icon/swift.svg";
@@ -58,6 +59,7 @@ class Assets {
   // ---------- Onboarding ----------
   static const cashDrop = '$_icon/CashDrop.svg';
   static const welcomeHome = '$_icon/Welcome Home.png';
+  static const faceShot = '$_icon/FaceShot.svg';
 
   // ignore: constant_identifier_names
   static const Nigerian_Flag = '$_icon/Nigerian_flag.svg';

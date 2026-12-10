@@ -12,15 +12,30 @@ import '../../core/router/routes.dart';
 class TransfaAccountFoundPopup extends StatefulWidget {
   final String userName;
   final String userImageUrl;
+
+  /// When non-null, the popup renders a "scan failed" state: a red error
+  /// label under the name, the "Transfa" button is disabled, and the
+  /// "Save" button is replaced with "Try Again".
+  final String? errorMessage;
+
+  /// Called when the user taps "Save" in the success state.
   final VoidCallback? onSaveToTransfa;
+
+  /// Called when the user taps "Transfa" in the success state.
   final VoidCallback? onTransfaCashDrop;
+
+  /// Called when the user taps "Try Again" in the error state. The parent
+  /// should close the popup and re-open the scanner.
+  final VoidCallback? onTryAgain;
 
   const TransfaAccountFoundPopup({
     super.key,
     required this.userName,
     this.userImageUrl = Assets.magic,
+    this.errorMessage,
     this.onSaveToTransfa,
     this.onTransfaCashDrop,
+    this.onTryAgain,
   });
 
   @override
@@ -33,6 +48,9 @@ class _TransfaAccountFoundPopupState extends State<TransfaAccountFoundPopup>
   late final AnimationController _controller;
   late final Animation<Offset> _slideAnimation;
   late final Animation<double> _fadeAnimation;
+
+  bool get _hasError =>
+      widget.errorMessage != null && widget.errorMessage!.isNotEmpty;
 
   @override
   void initState() {
@@ -64,6 +82,7 @@ class _TransfaAccountFoundPopupState extends State<TransfaAccountFoundPopup>
   void _closePopup() => Navigator.of(context).pop();
 
   void _navigateToAmount() {
+    if (_hasError) return;
     _closePopup();
     context.push(Routes.amount);
   }
@@ -73,9 +92,9 @@ class _TransfaAccountFoundPopupState extends State<TransfaAccountFoundPopup>
     widget.onSaveToTransfa?.call();
   }
 
-  void _handleTransfaCashDrop() {
+  void _handleTryAgain() {
     _closePopup();
-    widget.onTransfaCashDrop?.call();
+    widget.onTryAgain?.call();
   }
 
   @override
@@ -91,7 +110,8 @@ class _TransfaAccountFoundPopupState extends State<TransfaAccountFoundPopup>
               onTap: () {}, // Prevents closing when tapping inside
               child: Container(
                 width: 366,
-                height: 625,
+                height: _hasError ? 600 : 650,
+
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(56),
                   boxShadow: [
@@ -125,7 +145,7 @@ class _TransfaAccountFoundPopupState extends State<TransfaAccountFoundPopup>
                             _buildHeader(),
                             const SizedBox(height: 58),
                             _buildUserProfile(),
-                            const SizedBox(height: 57),
+                            const SizedBox(height: 40),
                             _buildActionButtons(),
                           ],
                         ),
@@ -181,7 +201,15 @@ class _TransfaAccountFoundPopupState extends State<TransfaAccountFoundPopup>
           child: ClipRRect(
             borderRadius: BorderRadius.circular(190),
             child: widget.userImageUrl.isNotEmpty
-                ? Image.asset(widget.userImageUrl, fit: BoxFit.cover)
+                ? Image.network(
+                    widget.userImageUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const Icon(
+                      Icons.person,
+                      size: 80,
+                      color: Colors.white70,
+                    ),
+                  )
                 : const Icon(Icons.person, size: 80, color: Colors.white70),
           ),
         ),
@@ -196,6 +224,20 @@ class _TransfaAccountFoundPopupState extends State<TransfaAccountFoundPopup>
           ),
           textAlign: TextAlign.center,
         ),
+        if (_hasError) ...[
+          const SizedBox(height: 8),
+          Text(
+            widget.errorMessage!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontFamily: 'Roboto',
+              fontSize: 14,
+              height: 1.4,
+              fontWeight: FontWeight.w400,
+              color: Color(0xFFFF9F9F),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -203,39 +245,45 @@ class _TransfaAccountFoundPopupState extends State<TransfaAccountFoundPopup>
   Widget _buildActionButtons() {
     return Column(
       children: [
-        _buildTransfaButton(),
+        if (_hasError) SizedBox.shrink() else _buildTransfaButton(),
         const SizedBox(height: 20),
-        _buildSaveButton(),
+        // Success → Save.  Failure → Try Again.
+        // if (_hasError) _buildTryAgainButton() else _buildSaveButton(),
+        if (_hasError) _buildTryAgainButton() else SizedBox.shrink(),
       ],
     );
   }
 
   Widget _buildTransfaButton() {
+    final disabled = _hasError;
     return GestureDetector(
-      onTap: _navigateToAmount,
-      child: Container(
-        width: double.infinity,
-        height: 58,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        decoration: BoxDecoration(
-          color: Colors.black,
-          borderRadius: BorderRadius.circular(35),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const _TransfaIcon(),
-            const SizedBox(width: 6),
-            const Text(
-              'Transfa',
-              style: TextStyle(
-                fontFamily: 'Arial Rounded MT Bold',
-                fontWeight: FontWeight.w400,
-                fontSize: 16,
-                color: Color(0xFFFCFCFB),
+      onTap: disabled ? null : _navigateToAmount,
+      child: Opacity(
+        opacity: disabled ? 0.5 : 1.0,
+        child: Container(
+          width: double.infinity,
+          height: 58,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          decoration: BoxDecoration(
+            color: Colors.black,
+            borderRadius: BorderRadius.circular(35),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // const _TransfaIcon(),
+              // const SizedBox(width: 6),
+              const Text(
+                'Drop Cash',
+                style: TextStyle(
+                  fontFamily: 'Arial Rounded MT Bold',
+                  fontWeight: FontWeight.w600,
+                  fontSize: 16,
+                  color: Color(0xFFFCFCFB),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -274,6 +322,44 @@ class _TransfaAccountFoundPopupState extends State<TransfaAccountFoundPopup>
       ),
     );
   }
+
+  Widget _buildTryAgainButton() {
+    return GestureDetector(
+      onTap: _handleTryAgain,
+      child: Container(
+        width: double.infinity,
+        height: 58,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        decoration: BoxDecoration(
+          color: const Color(0x1AFCFCFB),
+          borderRadius: BorderRadius.circular(35),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 5),
+          ],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            // const Icon(
+            //   Icons.refresh_rounded,
+            //   size: 20,
+            //   color: Color(0xFFFCFCFB),
+            // ),
+            // const SizedBox(width: 6),
+            const Text(
+              'Try Again',
+              style: TextStyle(
+                fontFamily: 'Roboto',
+                fontWeight: FontWeight.w600,
+                fontSize: 17,
+                color: Color(0xFFFCFCFB),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 // ============================================================
@@ -286,14 +372,14 @@ class _CashDropIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 40,
-      height: 40,
+      width: 45,
+      height: 50,
       decoration: const BoxDecoration(
         borderRadius: BorderRadius.all(Radius.circular(10)),
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF00E9F8), Color(0xFF0D7BE1)],
+          colors: [Color(0xFF4EE659), Color(0xFF4EE659)],
         ),
       ),
       child: Center(

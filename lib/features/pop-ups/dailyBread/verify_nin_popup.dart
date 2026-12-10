@@ -9,26 +9,36 @@ import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 import 'package:transfa/shared/widgets/transfa_logo.dart';
 
 class VerifyNinPopup extends StatefulWidget {
-  /// Pre-filled code displayed above the input, e.g. "420369"
-  final String displayedCode;
+  /// Reference returned by `POST /api/v1/kyc/nin/verify` — required to
+  /// confirm the OTP.
+  final String otpReference;
 
-  /// Starting countdown in seconds (defaults to 59 → "00:59")
+  /// Full or masked phone number the OTP was sent to. The popup renders the
+  /// last 4 digits in the header.
+  final String maskedPhone;
+
+  /// Starting countdown in seconds (defaults to 59 → "00:59").
   final int countdownSeconds;
 
-  /// Called when the user taps "Send New Code"
-  final VoidCallback? onSendNewCode;
+  /// Called when the user taps "Send New Code" or when the countdown hits 0
+  /// and the user taps it. The popup will call this **before** resetting the
+  /// countdown, so the parent can re-request an OTP from the backend.
+  final Future<void> Function()? onResend;
 
-  /// Called when the user taps "Cancel"
+  /// Called when the user taps "Cancel".
   final VoidCallback? onCancel;
 
-  /// Called when a 6-digit code is submitted
-  final ValueChanged<String>? onCodeSubmitted;
+  /// Called with the 6-digit code. The parent is responsible for actually
+  /// calling the confirm endpoint and (on success) popping the dialog with
+  /// `true`.
+  final Future<void> Function(String code)? onCodeSubmitted;
 
   const VerifyNinPopup({
     super.key,
-    this.displayedCode = '420369',
+    required this.otpReference,
+    required this.maskedPhone,
     this.countdownSeconds = 59,
-    this.onSendNewCode,
+    this.onResend,
     this.onCancel,
     this.onCodeSubmitted,
   });
@@ -48,10 +58,6 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
 
   Timer? _countdownTimer;
   late int _secondsLeft;
-
-  // Guards so we don't fight the user or spam focus requests.
-  bool _userDismissedKeyboard = false;
-  bool _popupActive = true;
 
   // ── Shared design tokens ──────────────────────────────────────
   static const _amazonGreenGradient = LinearGradient(
@@ -87,15 +93,10 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
     _secondsLeft = widget.countdownSeconds;
     _startCountdown();
 
-    // React to focus changes — reset the "user dismissed" flag whenever the
-    // field gains focus again, and re-focus when the popup comes back.
-    _focusNode.addListener(_handleFocusChange);
-  }
-
-  void _handleFocusChange() {
-    if (_focusNode.hasFocus) {
-      _userDismissedKeyboard = false;
-    }
+    _focusNode.addListener(() {
+      // The keyboard may be dismissed by the system; nothing to do here,
+      // but keeping the listener attached is harmless.
+    });
   }
 
   void _startCountdown() {
@@ -122,21 +123,36 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
     return '$minutes:$seconds';
   }
 
-  void _handleSendNewCode() {
-    _codeController.clear();
-    setState(() {});
-    _startCountdown();
-    widget.onSendNewCode?.call();
-    _requestKeyboard();
+  /// Last 4 digits of the phone the OTP was sent to.
+  String get _lastFour {
+    final digits = widget.maskedPhone.replaceAll(RegExp(r'\D'), '');
+    if (digits.length <= 4) return digits;
+    return digits.substring(digits.length - 4);
   }
 
-  /// Explicitly request the keyboard, with a short delay so Android has time
-  /// to re-attach the input connection after a system-level dismissal.
+  Future<void> _handleSendNewCode() async {
+    if (_secondsLeft > 0) return;
+    // Clear the input and let the parent re-request an OTP.
+    _codeController.clear();
+    setState(() {});
+    _requestKeyboard();
+    try {
+      await widget.onResend?.call();
+      if (!mounted) return;
+      _startCountdown();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not resend code: $e')));
+    }
+  }
+
   void _requestKeyboard() {
-    if (!_popupActive) return;
+    if (!mounted) return;
     _focusNode.requestFocus();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_popupActive) return;
+      if (!mounted) return;
       if (!_focusNode.hasFocus) {
         FocusScope.of(context).requestFocus(_focusNode);
       }
@@ -146,9 +162,7 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
 
   @override
   void dispose() {
-    _popupActive = false;
     _countdownTimer?.cancel();
-    _focusNode.removeListener(_handleFocusChange);
     _controller.dispose();
     _codeController.dispose();
     _focusNode.dispose();
@@ -166,8 +180,6 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
           child: Center(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              // Tapping anywhere on the popup re-focuses the code field,
-              // unless the user tapped Cancel or Send New Code.
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: _requestKeyboard,
@@ -213,7 +225,7 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
   }
 
   // ============================================================
-  // 1. Verify Service Header
+  // Header
   // ============================================================
   Widget _buildVerifyServiceHeader() {
     return SizedBox(
@@ -245,9 +257,9 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
               ),
             ),
             const SizedBox(height: 2),
-            const Text(
-              'NIMC sent a verification code to your phone: 4888.',
-              style: TextStyle(
+            Text(
+              'NIMC sent a verification code to your phone: $_lastFour.',
+              style: const TextStyle(
                 fontFamily: 'Roboto',
                 fontSize: 17,
                 fontWeight: FontWeight.w400,
@@ -263,7 +275,7 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
   }
 
   // ============================================================
-  // 2. Code Frame
+  // Code frame
   // ============================================================
   Widget _buildCodeFrame() {
     return SizedBox(
@@ -283,10 +295,10 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Row(
+                  const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Text(
+                      Text(
                         'Enter the code here',
                         style: TextStyle(
                           fontFamily: 'Roboto',
@@ -297,8 +309,8 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
                           color: _buttonBlack,
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      const SizedBox(
+                      SizedBox(width: 10),
+                      SizedBox(
                         width: 26,
                         height: 26,
                         child: AnimatedDottedLoader(),
@@ -321,7 +333,7 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
   }
 
   // ============================================================
-  // 3. Code input — refocuses on tap, survives keyboard dismissal
+  // Code input
   // ============================================================
   Widget _buildCodeInput() {
     const boxWidth = 38.0;
@@ -334,7 +346,6 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // Invisible input
           Positioned.fill(
             child: Opacity(
               opacity: 0,
@@ -357,7 +368,6 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
                     widget.onCodeSubmitted?.call(value);
                   }
                 },
-                onTap: () => _userDismissedKeyboard = false,
                 decoration: const InputDecoration(
                   counterText: '',
                   border: InputBorder.none,
@@ -368,7 +378,6 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
               ),
             ),
           ),
-          // Visible boxes
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: _requestKeyboard,
@@ -412,7 +421,7 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
   }
 
   // ============================================================
-  // 4. Send New Code
+  // Send New Code
   // ============================================================
   Widget _buildSendNewCodeButton() {
     final canResend = _secondsLeft == 0;
@@ -474,7 +483,7 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
   }
 
   // ============================================================
-  // 5. Cancel
+  // Cancel
   // ============================================================
   Widget _buildCancelButton() {
     return GestureDetector(

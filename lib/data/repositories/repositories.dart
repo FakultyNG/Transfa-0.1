@@ -19,6 +19,8 @@ import '../models/support.dart';
 import '../models/transaction.dart';
 import '../models/user.dart';
 import '../models/wallet.dart';
+import '../models/residence.dart';
+import '../models/daily_bread.dart';
 
 final appConfigProvider = Provider<AppConfig>((_) {
   final config = AppConfig.fromEnvironment();
@@ -40,6 +42,37 @@ final transfaApiProvider = Provider<TransfaApi>((ref) {
     sessionStore: sessionStore,
   );
 });
+
+class ResidenceRepository {
+  ResidenceRepository(this._api);
+  final TransfaApi _api;
+
+  Future<Residence?> get() => _api.getResidence();
+
+  Future<Residence> create(Residence residence) => _api.createResidence(
+    addressLine: residence.addressLine,
+    postalCode: residence.postalCode,
+    city: residence.city,
+    state: residence.state,
+    landmark: residence.landmark,
+    country: residence.country,
+  );
+
+  Future<Residence> update(Residence residence) => _api.updateResidence(
+    addressLine: residence.addressLine,
+    postalCode: residence.postalCode,
+    city: residence.city,
+    state: residence.state,
+    landmark: residence.landmark,
+    country: residence.country,
+  );
+
+  Future<void> delete() => _api.deleteResidence();
+}
+
+final residenceRepositoryProvider = Provider<ResidenceRepository>(
+  (ref) => ResidenceRepository(ref.read(transfaApiProvider)),
+);
 
 class AuthRepository {
   AuthRepository(this._api);
@@ -528,4 +561,23 @@ final cashDropStatusProvider = FutureProvider<CashDropStatus>(
 );
 final cashDropConfigProvider = FutureProvider<CashDropConfig>(
   (ref) => ref.watch(deviceFeaturesRepositoryProvider).cashDropConfig(),
+);
+
+class DailyBreadRepository {
+  DailyBreadRepository(this._api);
+  final TransfaApi _api;
+
+  Future<DailyBread> get({String? type}) => _api.getDailyBread(type: type);
+  Future<DailyBreadUnreadCounts> unreadCounts() =>
+      _api.getDailyBreadUnreadCounts();
+  Future<List<DataPlan>> dataPlans() => _api.listDataPlans();
+  Future<DailyBreadGift> getGift(String id) => _api.getDailyBreadGift(id);
+  Future<Map<String, dynamic>> openGift(String id) =>
+      _api.openDailyBreadGift(id);
+  Future<Map<String, dynamic>> confirmResidence(String id) =>
+      _api.confirmDailyBreadResidence(id);
+}
+
+final dailyBreadRepositoryProvider = Provider<DailyBreadRepository>(
+  (ref) => DailyBreadRepository(ref.read(transfaApiProvider)),
 );

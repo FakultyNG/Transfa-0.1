@@ -45,9 +45,7 @@ class AppUser {
         json['is_verified'] == true ||
         json['isVerified'] == true ||
         json['kycStatus'] == 'verified',
-    avatarUrl:
-        (json['profileImageUrl'] ?? json['avatar_url'] ?? json['avatarUrl'])
-            ?.toString(),
+    avatarUrl: (json['avatarUrl'] ?? json['profileImageUrl'])?.toString(),
     kycStatus: json['kycStatus']?.toString(),
     walletStatus: json['walletStatus']?.toString(),
     dateOfBirth: json['dateOfBirth']?.toString(),

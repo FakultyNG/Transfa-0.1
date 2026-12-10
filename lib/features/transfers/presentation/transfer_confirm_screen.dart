@@ -122,15 +122,37 @@ class _TransferConfirmScreenState extends ConsumerState<TransferConfirmScreen> {
     final draft = ref.read(transferDraftProvider);
     try {
       final repo = ref.read(transferRepositoryProvider);
-      final tx = await repo.confirm(
-        quote: draft.quote!,
-        passcode: passcode,
-        biometricDeviceId: biometricDeviceId,
-        recipientName: draft.recipientName!,
-        recipientAccount: draft.recipientAccount,
-        bankName: draft.bankName,
-        memo: draft.memo,
-      );
+      final isInternal =
+          draft.bankName == 'Transfa' &&
+          (draft.recipientAccount ?? '').isNotEmpty;
+
+      late final AppTransaction tx;
+
+      if (isInternal) {
+        // Fee-free internal transfer. Recipient is identified by phone number.
+        final api = ref.read(transfaApiProvider);
+        final quote = await api.quoteInternalTransfer(
+          receiverPhoneNumber: draft.recipientAccount!,
+          amount: draft.quote!.amount,
+          narration: draft.memo ?? 'CashDrop payment',
+        );
+        tx = await api.confirmInternalTransfer(
+          quoteId: quote.quoteId,
+          passcode: passcode ?? '',
+          narration: draft.memo ?? 'CashDrop payment',
+        );
+      } else {
+        tx = await repo.confirm(
+          quote: draft.quote!,
+          passcode: passcode,
+          biometricDeviceId: biometricDeviceId,
+          recipientName: draft.recipientName!,
+          recipientAccount: draft.recipientAccount,
+          bankName: draft.bankName,
+          memo: draft.memo,
+        );
+      }
+
       ref.invalidate(walletProvider);
       ref.invalidate(transactionsProvider);
       if (mounted) await _showStatusSheet(tx);

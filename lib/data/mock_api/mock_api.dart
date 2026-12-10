@@ -12,6 +12,8 @@ import '../models/support.dart';
 import '../models/transaction.dart';
 import '../models/user.dart';
 import '../models/wallet.dart';
+import '../models/residence.dart';
+import '../models/daily_bread.dart';
 import 'mock_data.dart';
 
 class MockApi implements TransfaApi {
@@ -69,14 +71,57 @@ class MockApi implements TransfaApi {
   }
 
   @override
-  Future<RegistrationStart> startRegistration(String phoneNumber) => _delay(
-    RegistrationStart(
-      registrationToken: 'reg_mock_${_rng.nextInt(99999)}',
+  Future<RegistrationStart> startRegistration(String phoneNumber) async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    return RegistrationStart(
+      registrationToken:
+          'mock-registration-${DateTime.now().millisecondsSinceEpoch}',
       phoneNumber: phoneNumber,
       requiresOtp: true,
-      otpReference: 'otp_mock_${_rng.nextInt(99999)}',
-    ),
+      otpReference: 'mock-otp-ref-${DateTime.now().millisecondsSinceEpoch}',
+    );
+  }
+
+  @override
+  Future<TransferQuote> quoteInternalTransfer({
+    required String receiverPhoneNumber,
+    required double amount,
+    required String narration,
+  }) async => TransferQuote(
+    quoteId: 'mock-internal-${DateTime.now().millisecondsSinceEpoch}',
+    currency: TxCurrency.ngn,
+    amount: amount,
+    ngnAmount: amount,
+    fee: 0,
+    total: amount,
+    expiresAt: DateTime.now().add(const Duration(minutes: 10)),
   );
+  @override
+  Future<AppTransaction> confirmInternalTransfer({
+    required String quoteId,
+    required String passcode,
+    required String narration,
+  }) async => AppTransaction(
+    id: quoteId,
+    type: TxType.debit,
+    currency: TxCurrency.ngn,
+    amount: 0,
+    ngnAmount: 0,
+    status: TxStatus.success,
+    counterpartyName: 'Mock Recipient', // ← add this
+    createdAt: DateTime.now(),
+  );
+  @override
+  Future<Map<String, dynamic>> verifyNinFace({
+    required String nin,
+    required String? avatarUrl,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    return {
+      'otpReference': 'mock-nin-${DateTime.now().millisecondsSinceEpoch}',
+      'maskedPhone': '0803 **** 4888',
+    };
+  }
 
   @override
   Future<OtpChallenge> sendOtp(String phoneNumber) => _delay(
@@ -237,6 +282,68 @@ class MockApi implements TransfaApi {
       profileImageUrl: 'https://example.test/profile.jpg',
     ),
   );
+
+  Residence? _mockResidence;
+
+  @override
+  Future<Residence?> getResidence() async => _mockResidence;
+
+  @override
+  Future<Residence> createResidence({
+    required String addressLine,
+    required String postalCode,
+    required String city,
+    required String state,
+    required String landmark,
+    required String country,
+  }) async {
+    final residence = Residence(
+      addressLine: addressLine,
+      postalCode: postalCode,
+      city: city,
+      state: state,
+      landmark: landmark,
+      country: country,
+    );
+    _mockResidence = residence;
+    return residence;
+  }
+
+  @override
+  Future<Residence> updateResidence({
+    String? addressLine,
+    String? postalCode,
+    String? city,
+    String? state,
+    String? landmark,
+    String? country,
+  }) async {
+    final current =
+        _mockResidence ??
+        const Residence(
+          addressLine: '',
+          postalCode: '',
+          city: '',
+          state: '',
+          landmark: '',
+          country: 'Nigeria',
+        );
+    final updated = current.copyWith(
+      addressLine: addressLine,
+      postalCode: postalCode,
+      city: city,
+      state: state,
+      landmark: landmark,
+      country: country,
+    );
+    _mockResidence = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> deleteResidence() async {
+    _mockResidence = null;
+  }
 
   @override
   Future<Map<String, dynamic>> getKycStatus() => _delay({
@@ -776,6 +883,47 @@ class MockApi implements TransfaApi {
       fileSize: bytes.length,
     ),
   );
+
+  @override
+  Future<DailyBread> getDailyBread({String? type}) async => DailyBread(
+    residence: const DailyBreadResidence(exists: true, id: 'mock'),
+    cashBread: const DailyBreadCashBread(
+      walletId: 'mock',
+      balance: 0,
+      currency: 'NGN',
+      status: 'active',
+      threshold: 5000,
+    ),
+    items: const [],
+    grocery: const DailyBreadSection(count: 0, items: []),
+    cash: const DailyBreadSection(count: 0, items: []),
+    data: const DailyBreadSection(count: 0, items: []),
+    fees: const DailyBreadSection(count: 0, items: []),
+  );
+
+  @override
+  Future<DailyBreadUnreadCounts> getDailyBreadUnreadCounts() async =>
+      const DailyBreadUnreadCounts();
+
+  @override
+  Future<List<DataPlan>> listDataPlans() async => const [];
+
+  @override
+  Future<DailyBreadGift> getDailyBreadGift(String id) async =>
+      const DailyBreadGift(
+        id: 'mock',
+        type: 'cash',
+        title: '',
+        subtitle: '',
+        amount: 0,
+      );
+
+  @override
+  Future<Map<String, dynamic>> openDailyBreadGift(String id) async => {};
+
+  @override
+  Future<Map<String, dynamic>> confirmDailyBreadResidence(String id) async =>
+      {};
 }
 
 extension _FirstOrNull<T> on Iterable<T> {

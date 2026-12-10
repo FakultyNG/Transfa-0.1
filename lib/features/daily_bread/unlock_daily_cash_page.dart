@@ -2,24 +2,28 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:transfa/core/constants/assets.dart';
 import 'package:transfa/core/router/routes.dart';
+import 'package:transfa/core/utils/error_messages.dart';
+import 'package:transfa/data/models/user.dart';
+import 'package:transfa/data/repositories/repositories.dart';
+import 'package:transfa/features/daily_bread/daily_bread_provider.dart';
 import 'package:transfa/features/pop-ups/dailyBread/verify_nin_popup.dart';
 
-class UnlockDailyCashPage extends StatefulWidget {
+class UnlockDailyCashPage extends ConsumerStatefulWidget {
   const UnlockDailyCashPage({super.key, this.avatarUrl});
 
-  /// Optional avatar URL (Magic Payma's face shot). Falls back to a face icon.
   final String? avatarUrl;
 
   @override
-  State<UnlockDailyCashPage> createState() => _UnlockDailyCashPageState();
+  ConsumerState<UnlockDailyCashPage> createState() =>
+      _UnlockDailyCashPageState();
 }
 
-class _UnlockDailyCashPageState extends State<UnlockDailyCashPage> {
-  // ── Corrected tokens from the Figma export ────────────────────
+class _UnlockDailyCashPageState extends ConsumerState<UnlockDailyCashPage> {
   static const _boardWhite = Color(0xFFEEEEF1);
   static const _glassWhite = Color(0xFFFCFCFB);
   static const _buttonBlack = Color(0xFF000000);
@@ -37,10 +41,28 @@ class _UnlockDailyCashPageState extends State<UnlockDailyCashPage> {
     colors: [Color(0xFFFFC30F), Color(0xFF9747FF)],
   );
 
-  // ── State ────────────────────────────────────────────────────
   final TextEditingController _ninController = TextEditingController();
   final FocusNode _ninFocusNode = FocusNode();
   bool _ninFilled = false;
+  bool _redirecting = false;
+  bool _verifying = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = ref.read(currentUserProvider);
+    debugPrint('[Unlock] user.avatarUrl = ${user?.avatarUrl}');
+
+    // If the user already has a residence, skip the unlock screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final bread = ref.read(dailyBreadProvider).valueOrNull;
+      if (bread?.residence.exists == true) {
+        _redirecting = true;
+        context.go(Routes.dailyBread);
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -51,6 +73,13 @@ class _UnlockDailyCashPageState extends State<UnlockDailyCashPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_redirecting) {
+      return const Scaffold(
+        backgroundColor: _boardWhite,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
     return Scaffold(
       backgroundColor: _boardWhite,
       body: SafeArea(
@@ -106,9 +135,7 @@ class _UnlockDailyCashPageState extends State<UnlockDailyCashPage> {
     );
   }
 
-  // ============================================================
-  // Bubble cluster (unchanged)
-  // ============================================================
+  // ── Bubble cluster (unchanged) ───────────────────────────────
   Widget _buildBubbleCluster() {
     return SizedBox(
       width: 144.83,
@@ -269,9 +296,7 @@ class _UnlockDailyCashPageState extends State<UnlockDailyCashPage> {
     );
   }
 
-  // ============================================================
-  // NIN memo card — 11-digit input + tappable arrow
-  // ============================================================
+  // ── NIN memo card ────────────────────────────────────────────
   Widget _buildNinMemoCard(BuildContext context) {
     return Container(
       width: 330,
@@ -289,7 +314,6 @@ class _UnlockDailyCashPageState extends State<UnlockDailyCashPage> {
       ),
       child: Column(
         children: [
-          // ── Enter NIN pill ──
           Container(
             width: double.infinity,
             height: 58,
@@ -300,7 +324,6 @@ class _UnlockDailyCashPageState extends State<UnlockDailyCashPage> {
             ),
             child: Row(
               children: [
-                // Green Secure circle
                 Container(
                   width: 30,
                   height: 30,
@@ -317,14 +340,13 @@ class _UnlockDailyCashPageState extends State<UnlockDailyCashPage> {
                   ),
                 ),
                 const SizedBox(width: 10),
-
-                // ── 11-digit text input ──
                 Expanded(
                   child: TextField(
                     controller: _ninController,
                     focusNode: _ninFocusNode,
                     keyboardType: TextInputType.number,
                     textInputAction: TextInputAction.done,
+                    enabled: !_verifying,
                     inputFormatters: [
                       FilteringTextInputFormatter.digitsOnly,
                       LengthLimitingTextInputFormatter(_ninLength),
@@ -360,31 +382,44 @@ class _UnlockDailyCashPageState extends State<UnlockDailyCashPage> {
                       }
                     },
                     onSubmitted: (_) {
-                      if (_ninFilled) _openVerifyNin(context);
+                      if (_ninFilled && !_verifying) {
+                        _openVerifyNin(context);
+                      }
                     },
                   ),
                 ),
                 const SizedBox(width: 6),
-
-                // ── Continue arrow — tappable when 11 digits entered ──
                 SizedBox(
                   width: 36,
                   height: 36,
                   child: Material(
                     color: Colors.transparent,
                     child: InkWell(
-                      onTap: _ninFilled ? () => _openVerifyNin(context) : null,
+                      onTap: _ninFilled && !_verifying
+                          ? () => _openVerifyNin(context)
+                          : null,
                       customBorder: const CircleBorder(),
                       child: Center(
-                        child: AnimatedOpacity(
-                          duration: const Duration(milliseconds: 200),
-                          opacity: _ninFilled ? 1.0 : 0.4,
-                          child: SvgPicture.asset(
-                            Assets.continueArrow,
-                            width: 30,
-                            height: 30,
-                          ),
-                        ),
+                        child: _verifying
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    _buttonBlack,
+                                  ),
+                                ),
+                              )
+                            : AnimatedOpacity(
+                                duration: const Duration(milliseconds: 200),
+                                opacity: _ninFilled ? 1.0 : 0.4,
+                                child: SvgPicture.asset(
+                                  Assets.continueArrow,
+                                  width: 30,
+                                  height: 30,
+                                ),
+                              ),
                       ),
                     ),
                   ),
@@ -410,35 +445,95 @@ class _UnlockDailyCashPageState extends State<UnlockDailyCashPage> {
     );
   }
 
-  // ============================================================
-  // Open Verify NIN popup — only called when input is complete
-  // ============================================================
   Future<void> _openVerifyNin(BuildContext context) async {
     _ninFocusNode.unfocus();
+    final nin = _ninController.text;
+    final api = ref.read(transfaApiProvider);
+
+    setState(() => _verifying = true);
+
+    Map<String, dynamic> verifyResult;
+    try {
+      verifyResult = await api.verifyNin(nin);
+    } catch (e) {
+      if (mounted) setState(() => _verifying = false);
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(userFacingError(e))));
+      }
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() => _verifying = false);
+
+    final otpReference = verifyResult['otpReference']?.toString() ?? '';
+    final maskedPhone =
+        verifyResult['maskedPhone']?.toString() ??
+        verifyResult['phone']?.toString() ??
+        ref.read(currentUserProvider)?.phone ??
+        '';
+
+    if (otpReference.isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'The server did not return an OTP reference. Please try again.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
 
     final verified = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       barrierColor: Colors.black.withValues(alpha: 0.45),
       builder: (dialogContext) => VerifyNinPopup(
-        displayedCode: _ninController.text,
-
+        otpReference: otpReference,
+        maskedPhone: maskedPhone,
         onCancel: () => Navigator.of(dialogContext).pop(false),
+        onResend: () async {
+          await api.resendNinOtp(otpReference);
+        },
         onCodeSubmitted: (code) async {
-          // TODO: replace with real NIN verification
-          await Future<void>.delayed(const Duration(milliseconds: 600));
-          if (dialogContext.mounted) Navigator.of(dialogContext).pop(true);
+          try {
+            final result = await api.confirmNinOtp(
+              otpReference: otpReference,
+              otp: code,
+            );
+            final success =
+                result['verified'] == true ||
+                result['success'] == true ||
+                result['status'] == 'verified';
+            if (!dialogContext.mounted) return;
+            if (success) {
+              Navigator.of(dialogContext).pop(true);
+            } else {
+              ScaffoldMessenger.of(dialogContext).showSnackBar(
+                const SnackBar(content: Text('Invalid code. Try again.')),
+              );
+            }
+          } catch (e) {
+            if (!dialogContext.mounted) return;
+            ScaffoldMessenger.of(
+              dialogContext,
+            ).showSnackBar(SnackBar(content: Text(userFacingError(e))));
+          }
         },
       ),
     );
-    if (verified == true && context.mounted) {
+
+    if (verified == true && mounted) {
+      ref.invalidate(dailyBreadProvider);
       context.go(Routes.dailyBread);
     }
   }
 
-  // ============================================================
-  // Bottom nav — Sunny Purple home bubble
-  // ============================================================
+  // ── Bottom nav ───────────────────────────────────────────────
   Widget _buildBottomNav(BuildContext context) {
     return SizedBox(
       height: 110,

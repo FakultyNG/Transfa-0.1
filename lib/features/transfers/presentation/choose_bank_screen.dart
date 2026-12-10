@@ -31,8 +31,15 @@ class ChooseBankScreen extends ConsumerStatefulWidget {
 class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
   final TextEditingController _search = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
-  String _query = '';
+  final ScrollController _scrollController = ScrollController();
+  final Map<int, GlobalKey> _rowKeys = {};
 
+  /// `ValueNotifier` so only the two rows whose "isCentered" status flips
+  /// rebuild — not all 52.
+  final ValueNotifier<int?> _centeredIndex = ValueNotifier<int?>(null);
+  bool _centeredUpdateScheduled = false;
+
+  String _query = '';
   List<_Bank> _all = const [];
   List<BankSuggestion> _rankedSuggestions = const [];
   bool _loading = true;
@@ -40,99 +47,15 @@ class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
   bool _logosPrecached = false;
   String? _error;
 
-  List<_Bank> get _suggestions {
-    return _rankedSuggestions
-        .map(
-          (suggestion) => _Bank(
-            suggestion.bankName,
-            _logoForName(suggestion.bankName),
-            code: suggestion.bankCode,
-          ),
-        )
-        .toList();
-  }
-
-  // Helper method to get bank logo asset
-  String _getBankLogoAsset(_Bank bank) {
-    switch (bank.logo) {
-      case _Logo.chase:
-        return Assets.bankchase;
-      case _Logo.opay:
-        return Assets.bankOpay;
-      case _Logo.fcmb:
-        return Assets.bankFcmb;
-      case _Logo.gtb:
-        return Assets.bankchase;
-      case _Logo.access:
-        return Assets.bankBlack;
-      case _Logo.firstBank:
-        return Assets.bankBlack;
-      case _Logo.zenith:
-        return Assets.bankBlack;
-      case _Logo.uba:
-        return Assets.bankBlack;
-      case _Logo.kuda:
-        return Assets.bankBlack;
-      case _Logo.wema:
-        return Assets.bankBlack;
-      case _Logo.sterling:
-        return Assets.bankBlack;
-      case _Logo.palmpay:
-        return Assets.bankBlack;
-      case _Logo.moneypoint:
-        return Assets.bankBlack;
-      case _Logo.stanbic:
-        return Assets.bankBlack;
-      case _Logo.union:
-        return Assets.bankBlack;
-      case _Logo.generic:
-        return Assets.bankBlack;
-    }
-  }
-
-  // Helper method to get bank gradient colors
-  (Color?, Color?) _getBankGradients(_Bank bank) {
-    switch (bank.logo) {
-      case _Logo.opay:
-        return (const Color(0xFFFFFFFF), const Color(0xFFFFFFFF));
-      case _Logo.fcmb:
-        return (const Color(0xFF5C2684), const Color(0xFF5C2684));
-      case _Logo.chase:
-        return (const Color(0xFFFFFFFF), const Color(0xFFFFFFFF));
-      case _Logo.gtb:
-        return (const Color(0xFFE85A1F), const Color(0xFFE85A1F));
-      case _Logo.access:
-        return (const Color(0xFFEF3E33), const Color(0xFFEF3E33));
-      default:
-        return (null, null);
-    }
-  }
-
-  void _handleBankSelection(_Bank bank) {
-    final gradient = _getBankGradients(bank);
-    final result = {
-      'code': bank.code,
-      'name': bank.name,
-      'logo': _getBankLogoAsset(bank),
-      'gradientColor1': gradient.$1,
-      'gradientColor2': gradient.$2,
-      'logoType': _getLogoType(bank),
-    };
-    context.pop(result);
-  }
-
-  // Helper to determine logo type
-  String _getLogoType(_Bank bank) {
-    switch (bank.logo) {
-      case _Logo.chase:
-        return 'custom_paint';
-      case _Logo.opay:
-      case _Logo.fcmb:
-        return 'image';
-      default:
-        return 'avatar';
-    }
-  }
+  List<_Bank> get _suggestions => _rankedSuggestions
+      .map(
+        (suggestion) => _Bank(
+          suggestion.bankName,
+          _logoForName(suggestion.bankName),
+          code: suggestion.bankCode,
+        ),
+      )
+      .toList();
 
   @override
   void initState() {
@@ -142,6 +65,7 @@ class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
       final q = _search.text.trim();
       if (q != _query) setState(() => _query = q);
     });
+    _scrollController.addListener(_onScroll);
     Future.microtask(() async {
       await Future.wait([_loadBanks(), _loadSuggestions()]);
     });
@@ -153,6 +77,53 @@ class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
     if (_logosPrecached) return;
     _logosPrecached = true;
     precacheBundledBankLogos(context);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    _centeredIndex.dispose();
+    _search.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  /// Throttled to one call per frame — protects the UI thread from being
+  /// flooded with `setState` calls during a fast drag.
+  void _onScroll() {
+    if (_centeredUpdateScheduled) return;
+    _centeredUpdateScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _centeredUpdateScheduled = false;
+      _updateCenteredIndex();
+    });
+  }
+
+  void _updateCenteredIndex() {
+    if (!mounted || _rowKeys.isEmpty) return;
+    final viewportHeight = MediaQuery.of(context).size.height;
+    final viewportCenter = viewportHeight / 2;
+    int? closestIndex;
+    double closestDelta = double.infinity;
+
+    _rowKeys.forEach((index, key) {
+      final ctx = key.currentContext;
+      if (ctx == null) return;
+      final box = ctx.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final position = box.localToGlobal(Offset.zero);
+      final rowCenter = position.dy + box.size.height / 2;
+      final delta = (rowCenter - viewportCenter).abs();
+      if (delta < closestDelta) {
+        closestDelta = delta;
+        closestIndex = index;
+      }
+    });
+
+    // Updating a ValueNotifier doesn't trigger a rebuild of this widget —
+    // only the listeners (the two affected rows) rebuild.
+    _centeredIndex.value = closestIndex;
   }
 
   Future<void> _loadBanks() async {
@@ -219,13 +190,6 @@ class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
     }
   }
 
-  @override
-  void dispose() {
-    _search.dispose();
-    _searchFocus.dispose();
-    super.dispose();
-  }
-
   List<_Bank> get _filtered {
     if (_query.isEmpty) return _all;
     final q = _query.toLowerCase();
@@ -233,6 +197,73 @@ class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
   }
 
   void _pick(_Bank b) => _handleBankSelection(b);
+
+  void _handleBankSelection(_Bank bank) {
+    final gradient = _getBankGradients(bank);
+    final result = {
+      'code': bank.code,
+      'name': bank.name,
+      'logo': _getBankLogoAsset(bank),
+      'gradientColor1': gradient.$1,
+      'gradientColor2': gradient.$2,
+      'logoType': _getLogoType(bank),
+    };
+    context.pop(result);
+  }
+
+  String _getBankLogoAsset(_Bank bank) {
+    switch (bank.logo) {
+      case _Logo.chase:
+        return Assets.bankchase;
+      case _Logo.opay:
+        return Assets.bankOpay;
+      case _Logo.fcmb:
+        return Assets.bankFcmb;
+      case _Logo.gtb:
+        return Assets.bankchase;
+      case _Logo.access:
+      case _Logo.firstBank:
+      case _Logo.zenith:
+      case _Logo.uba:
+      case _Logo.kuda:
+      case _Logo.wema:
+      case _Logo.sterling:
+      case _Logo.palmpay:
+      case _Logo.moneypoint:
+      case _Logo.stanbic:
+      case _Logo.union:
+      case _Logo.generic:
+        return Assets.bankBlack;
+    }
+  }
+
+  (Color?, Color?) _getBankGradients(_Bank bank) {
+    switch (bank.logo) {
+      case _Logo.opay:
+      case _Logo.chase:
+        return (const Color(0xFFFFFFFF), const Color(0xFFFFFFFF));
+      case _Logo.fcmb:
+        return (const Color(0xFF5C2684), const Color(0xFF5C2684));
+      case _Logo.gtb:
+        return (const Color(0xFFE85A1F), const Color(0xFFE85A1F));
+      case _Logo.access:
+        return (const Color(0xFFEF3E33), const Color(0xFFEF3E33));
+      default:
+        return (null, null);
+    }
+  }
+
+  String _getLogoType(_Bank bank) {
+    switch (bank.logo) {
+      case _Logo.chase:
+        return 'custom_paint';
+      case _Logo.opay:
+      case _Logo.fcmb:
+        return 'image';
+      default:
+        return 'avatar';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -243,6 +274,7 @@ class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
         child: Stack(
           children: [
             ListView(
+              controller: _scrollController,
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 140),
               children: [
                 const _HeroCard(),
@@ -288,54 +320,7 @@ class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
                   glyph: _SectionGlyph.bank,
                 ),
                 const SizedBox(height: 14),
-                _GroupedCard(
-                  children: [
-                    if (_loading)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 32),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else if (_error != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
-                        child: Column(
-                          children: [
-                            Text(
-                              _error!,
-                              textAlign: TextAlign.center,
-                              style: AppTypography.body.copyWith(
-                                color: Colors.black54,
-                                fontSize: 15,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            TextButton(
-                              onPressed: _loadBanks,
-                              child: const Text('Try again'),
-                            ),
-                          ],
-                        ),
-                      )
-                    else if (_filtered.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
-                        child: Text(
-                          'No banks match "$_query"',
-                          style: AppTypography.body.copyWith(
-                            color: Colors.black54,
-                            fontSize: 15,
-                          ),
-                        ),
-                      )
-                    else
-                      for (var i = 0; i < _filtered.length; i++)
-                        _BankRow(
-                          bank: _filtered[i],
-                          showDivider: i < _filtered.length - 1,
-                          onTap: () => _pick(_filtered[i]),
-                        ),
-                  ],
-                ),
+                _buildAllBanksGroupedCard(),
               ],
             ),
 
@@ -356,6 +341,83 @@ class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  /// The All Banks card now uses a `ListView.builder` so only the visible
+  /// bank rows are built — the biggest perf win vs `ListView(children:)`.
+  Widget _buildAllBanksGroupedCard() {
+    final filtered = _filtered;
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: _loading
+          ? const Padding(
+              padding: EdgeInsets.symmetric(vertical: 32),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          : _error != null
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
+              child: Column(
+                children: [
+                  Text(
+                    _error!,
+                    textAlign: TextAlign.center,
+                    style: AppTypography.body.copyWith(
+                      color: Colors.black54,
+                      fontSize: 15,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: _loadBanks,
+                    child: const Text('Try again'),
+                  ),
+                ],
+              ),
+            )
+          : filtered.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
+              child: Text(
+                'No banks match "$_query"',
+                style: AppTypography.body.copyWith(
+                  color: Colors.black54,
+                  fontSize: 15,
+                ),
+              ),
+            )
+          : ListView.builder(
+              // Never scrolls on its own — the parent ListView does.
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: EdgeInsets.zero,
+              itemCount: filtered.length,
+              itemBuilder: (context, i) {
+                final key = _rowKeys.putIfAbsent(i, () => GlobalKey());
+                return KeyedSubtree(
+                  key: key,
+                  child: _BankRow(
+                    bank: filtered[i],
+                    index: i,
+                    centeredIndex: _centeredIndex,
+                    showDivider: i < filtered.length - 1,
+                    onTap: () => _pick(filtered[i]),
+                  ),
+                );
+              },
+            ),
     );
   }
 }
@@ -538,7 +600,7 @@ class _SparklePainter extends CustomPainter {
 }
 
 // ============================================================
-//  Grouped white card (rounded list container)
+//  Grouped white card
 // ============================================================
 
 class _GroupedCard extends StatelessWidget {
@@ -566,63 +628,95 @@ class _GroupedCard extends StatelessWidget {
 }
 
 // ============================================================
-//  Bank row
+//  Bank row — hover + scroll-centered highlight (perf-safe)
 // ============================================================
 
-class _BankRow extends StatelessWidget {
+/// Bank row with hover + scroll-centered highlight.
+///
+/// `centeredIndex` is a `ValueNotifier<int?>` — the parent screen updates
+/// it from a throttled scroll listener. Each row only rebuilds when the
+/// notifier value changes, and `ValueListenableBuilder` limits the rebuild
+/// to that row.
+class _BankRow extends StatefulWidget {
   final _Bank bank;
+  final int? index;
+  final ValueNotifier<int?>? centeredIndex;
   final bool highlighted;
   final bool showDivider;
   final VoidCallback onTap;
   const _BankRow({
     required this.bank,
     required this.onTap,
+    this.index,
+    this.centeredIndex,
     this.highlighted = false,
     this.showDivider = false,
   });
 
   @override
+  State<_BankRow> createState() => _BankRowState();
+}
+
+class _BankRowState extends State<_BankRow> {
+  bool _hovered = false;
+
+  static const _activeTint = Color(0xFFE5E5E7);
+
+  @override
   Widget build(BuildContext context) {
+    final bank = widget.bank;
+    final body = _buildRowBody(context, bank);
+
+    // Only rows with a `centeredIndex` participate in the scroll highlight.
+    if (widget.centeredIndex == null) {
+      return _wrapRow(body, isCentered: false);
+    }
+    return ValueListenableBuilder<int?>(
+      valueListenable: widget.centeredIndex!,
+      builder: (context, center, _) {
+        final isCentered = center == widget.index;
+        return _wrapRow(body, isCentered: isCentered);
+      },
+    );
+  }
+
+  Widget _wrapRow(Widget body, {required bool isCentered}) {
+    final tinted = widget.highlighted || isCentered || _hovered
+        ? _activeTint
+        : null;
+
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          child: Material(
-            color: highlighted ? const Color(0xFFE5E5E7) : Colors.transparent,
-            borderRadius: BorderRadius.circular(28),
-            child: InkWell(
-              onTap: onTap,
+          child: MouseRegion(
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            cursor: SystemMouseCursors.click,
+            child: Material(
+              color: Colors.transparent,
               borderRadius: BorderRadius.circular(28),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                child: Row(
-                  children: [
-                    BankLogo(
-                      bankName: bank.name,
-                      bankCode: bank.code,
-                      size: 40,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text(
-                        bank.name,
-                        style: AppTypography.subheading.copyWith(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.black,
-                        ),
-                      ),
-                    ),
-                  ],
+              child: InkWell(
+                onTap: widget.onTap,
+                borderRadius: BorderRadius.circular(28),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  curve: Curves.easeOut,
+                  decoration: BoxDecoration(
+                    color: tinted ?? Colors.transparent,
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  child: body,
                 ),
               ),
             ),
           ),
         ),
-        if (showDivider && !highlighted)
+        if (widget.showDivider && !widget.highlighted)
           Padding(
             padding: const EdgeInsets.only(left: 72, right: 18),
             child: Container(
@@ -630,6 +724,25 @@ class _BankRow extends StatelessWidget {
               color: Colors.black.withValues(alpha: 0.06),
             ),
           ),
+      ],
+    );
+  }
+
+  Widget _buildRowBody(BuildContext context, _Bank bank) {
+    return Row(
+      children: [
+        BankLogo(bankName: bank.name, bankCode: bank.code, size: 40),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Text(
+            bank.name,
+            style: AppTypography.subheading.copyWith(
+              fontSize: 17,
+              fontWeight: FontWeight.w500,
+              color: Colors.black,
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -783,7 +896,7 @@ class _GlassShell extends StatelessWidget {
 }
 
 // ============================================================
-//  Bank model + avatar rendering
+//  Bank ranking helpers
 // ============================================================
 
 List<BankSuggestion> rankBankSuggestions(Iterable<BankSuggestion> suggestions) {

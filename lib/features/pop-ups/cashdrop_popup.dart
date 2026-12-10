@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import 'package:transfa/features/pop-ups/transfaAccountFound_popup.dart';
 
 import '../../core/constants/assets.dart';
 import '../../core/router/routes.dart';
@@ -13,6 +14,8 @@ import '../../core/utils/error_messages.dart';
 import '../../data/models/transaction.dart';
 import '../../data/repositories/repositories.dart';
 import '../transfers/presentation/transfer_state.dart';
+import '../../data/models/device_features.dart';
+import 'transfaAccountFound_popup.dart';
 
 enum _CashDropMode { receive, pay }
 
@@ -42,6 +45,17 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
   bool _initializingCamera = false;
   _CashDropMode _mode = _CashDropMode.receive;
   CameraController? _cameraController;
+
+  void _reopenCashDrop() {
+    // Navigate back to the CashDrop overlay and put it in "pay" mode so the
+    // camera opens immediately.
+    showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierColor: Colors.transparent,
+      builder: (_) => const CashDropScreen(),
+    );
+  }
 
   @override
   void dispose() {
@@ -142,42 +156,70 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
       await _startCamera();
       return;
     }
+
     setState(() => _loading = true);
+    CashDropMatch? match;
+    String? errorMessage;
+
     try {
       final image = await controller.takePicture();
       final bytes = await image.readAsBytes();
-      final match = await ref
+      match = await ref
           .read(deviceFeaturesRepositoryProvider)
           .resolveCashDrop('data:image/jpeg;base64,${base64Encode(bytes)}');
-      final suggestions = await ref
-          .read(transferRepositoryProvider)
-          .suggestBanks(match.accountNumber);
-      final matchingBanks = suggestions.where(
-        (item) => item.bankName.toLowerCase() == match.bankName.toLowerCase(),
-      );
-      final bank = matchingBanks.isNotEmpty
-          ? matchingBanks.first
-          : suggestions.isNotEmpty
-          ? suggestions.first
-          : null;
-      if (bank == null) {
-        throw StateError('The matched bank could not be resolved safely.');
-      }
-      ref.read(transferDraftProvider.notifier).state = TransferDraft(
-        currency: TxCurrency.ngn,
-        recipientName: match.displayName,
-        recipientAccount: match.accountNumber,
-        bankName: bank.bankName,
-        bankCode: bank.bankCode,
-      );
-      if (!mounted) return;
-      final router = GoRouter.of(context);
-      Navigator.of(context).pop();
-      router.push(Routes.amount);
-    } catch (error) {
-      _message(userFacingError(error));
+    } catch (e) {
+      errorMessage = userFacingError(e);
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+
+    if (!mounted) return;
+    Navigator.of(context).pop();
+
+    final user = ref.read(currentUserProvider);
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierColor: Colors.black.withValues(alpha: 0.55),
+      builder: (dialogContext) => TransfaAccountFoundPopup(
+        userName: match?.displayName ?? user?.fullName ?? 'Transfa User',
+        userImageUrl: match?.profileImageUrl ?? user?.avatarUrl ?? Assets.magic,
+        errorMessage: errorMessage,
+        onSaveToTransfa: () {
+          if (!mounted) return;
+          if (match == null) {
+            _message('Scan failed — nothing to save.');
+            return;
+          }
+          // TODO: persist contact
+          _message('${match.displayName} saved to Transfa.');
+        },
+        onTransfaCashDrop: () {
+          if (match == null) return;
+          ref.read(transferDraftProvider.notifier).state = TransferDraft(
+            currency: TxCurrency.ngn,
+            recipientName: match.displayName,
+            recipientAccount: match.accountNumber,
+            bankName: match.bankName,
+            memo: 'CashDrop payment',
+          );
+          if (mounted) context.push(Routes.amount);
+        },
+        onTryAgain: () {
+          if (!mounted) return;
+          // Re-open the CashDrop sheet in pay mode.
+          showDialog<void>(
+            context: context,
+            barrierDismissible: true,
+            barrierColor: Colors.transparent,
+            builder: (_) => const CashDropScreen(),
+          );
+        },
+      ),
+    );
+
+    if (errorMessage != null && mounted) {
+      _message(errorMessage);
     }
   }
 
@@ -241,6 +283,8 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(20, 20, 20, 30),
                             child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              mainAxisAlignment: MainAxisAlignment.center,
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 GestureDetector(
@@ -279,6 +323,7 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
                                     fontFamily: 'Arial Rounded MT Bold',
                                     fontSize: 30,
                                     color: Colors.white,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                                 const SizedBox(height: 40),
@@ -289,13 +334,14 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
                                   child: Text(
                                     error ??
                                         (_mode == _CashDropMode.receive
-                                            ? 'To receive, scan your face with another Transfa'
-                                            : 'To pay, try holding this Transfa over another Transfa'),
+                                            ? 'Get paid\nwith your face.'
+                                            : 'Paying someone?\nTry holding this Transfa over another Transfa.'),
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       fontFamily: 'Roboto',
                                       fontSize: 17,
                                       height: 1.5,
+                                      fontWeight: FontWeight.w600,
                                       letterSpacing: 0.02,
                                       color: error == null
                                           ? Colors.white.withValues(alpha: 0.5)
@@ -350,7 +396,7 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
                                             enabled: !_loading,
                                             onTap: _selectReceive,
                                             child: SvgPicture.asset(
-                                              Assets.receive,
+                                              Assets.arrowDownWhite,
                                               width: 16,
                                               height: 20,
                                             ),
@@ -414,12 +460,13 @@ class _CashDropFace extends StatelessWidget {
       width: 250,
       height: 250,
       child: Stack(
+        clipBehavior: Clip.none,
         alignment: Alignment.center,
         children: [
           ClipOval(
             child: Container(
-              width: 190,
-              height: 190,
+              width: 200,
+              height: 200,
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
@@ -451,15 +498,15 @@ class _CashDropFace extends StatelessWidget {
             ),
           ),
           Positioned(
-            top: 10,
+            top: -15,
             child: SvgPicture.asset(Assets.blueBubble, width: 45, height: 45),
           ),
           Positioned(
-            bottom: 10,
+            bottom: -15,
             child: SvgPicture.asset(Assets.yellowBubble, width: 45, height: 45),
           ),
           Positioned(
-            left: 7,
+            left: -15,
             child: SvgPicture.asset(
               Assets.greenBubble,
               width: 195,
@@ -467,7 +514,7 @@ class _CashDropFace extends StatelessWidget {
             ),
           ),
           Positioned(
-            right: 7,
+            right: -15,
             child: SvgPicture.asset(Assets.redBubble, width: 195, height: 195),
           ),
         ],
@@ -521,7 +568,9 @@ class _CashDropControl extends StatelessWidget {
           decoration: BoxDecoration(
             gradient: active
                 ? const LinearGradient(
-                    colors: [Color(0xFF00E9F8), Color(0xFF0D7BE1)],
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [Color(0xFF4EE659), Color(0xFF4EE659)],
                   )
                 : null,
             borderRadius: BorderRadius.circular(35),

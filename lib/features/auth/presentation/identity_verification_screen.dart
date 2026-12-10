@@ -620,9 +620,10 @@ class _IdentityVerificationScreenState
                   ),
                   const SizedBox(height: 36),
                   Text(
-                    'Follow the light, move your\nhead slowly to complete the\ncircle.',
+                    'Smile 😊',
                     textAlign: TextAlign.center,
                     style: AppTypography.headingLarge.copyWith(
+                      fontSize: 35,
                       fontWeight: FontWeight.w800,
                       height: 1.35,
                       color: Colors.black87,
@@ -657,10 +658,10 @@ class _IdentityVerificationScreenState
                               children: [
                                 const TextSpan(
                                   text:
-                                      'Face Shot will recognize the unique features of your face to verify your identity & keep your Transfa secure. ',
+                                      'Look good, face forward, and take your finest shot. ',
                                 ),
                                 TextSpan(
-                                  text: 'See how to take Pro Face Shots…',
+                                  text: 'See how to take your Face Shot…',
                                   style: TextStyle(
                                     color: AppColors.primary,
                                     fontWeight: FontWeight.w600,

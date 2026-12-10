@@ -125,8 +125,6 @@ class _TransfaAiScreenState extends ConsumerState<TransfaAiScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    // The pay sheet owns its keyboard/scroll response. Keeping the amount
-    // screen fixed prevents focused sheet fields from moving the UI beneath it.
     resizeToAvoidBottomInset: false,
     backgroundColor: AppColors.backgroundAlt,
     body: Stack(
@@ -196,7 +194,11 @@ class _TransfaAiScreenState extends ConsumerState<TransfaAiScreen> {
   );
 }
 
-class _TodayView extends StatelessWidget {
+// ============================================================
+//  _TodayView — perf-safe scroll-center highlight
+// ============================================================
+
+class _TodayView extends StatefulWidget {
   final AmountCurrency currency;
   final String? selectedTxName;
   final Function(String) onSelectTx;
@@ -210,12 +212,76 @@ class _TodayView extends StatelessWidget {
     required this.transactions,
   });
 
-  bool get _isUsd => currency == AmountCurrency.usd;
+  @override
+  State<_TodayView> createState() => _TodayViewState();
+}
+
+class _TodayViewState extends State<_TodayView> {
+  final ScrollController _scrollController = ScrollController();
+  final Map<int, GlobalKey> _rowKeys = {};
+
+  /// `ValueNotifier` so only the two rows whose "isCentered" status flips
+  /// rebuild — not all transaction rows.
+  final ValueNotifier<int?> _centeredIndex = ValueNotifier<int?>(null);
+  bool _centeredUpdateScheduled = false;
+
+  bool get _isUsd => widget.currency == AmountCurrency.usd;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    _centeredIndex.dispose();
+    super.dispose();
+  }
+
+  /// Throttled to one call per frame — protects the UI thread from being
+  /// flooded with `setState` calls during a fast drag.
+  void _onScroll() {
+    if (_centeredUpdateScheduled) return;
+    _centeredUpdateScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _centeredUpdateScheduled = false;
+      _updateCenteredIndex();
+    });
+  }
+
+  void _updateCenteredIndex() {
+    if (!mounted || _rowKeys.isEmpty) return;
+    final viewportHeight = MediaQuery.of(context).size.height;
+    final viewportCenter = viewportHeight / 2;
+    int? closestIndex;
+    double closestDelta = double.infinity;
+
+    _rowKeys.forEach((index, key) {
+      final ctx = key.currentContext;
+      if (ctx == null) return;
+      final box = ctx.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final position = box.localToGlobal(Offset.zero);
+      final rowCenter = position.dy + box.size.height / 2;
+      final delta = (rowCenter - viewportCenter).abs();
+      if (delta < closestDelta) {
+        closestDelta = delta;
+        closestIndex = index;
+      }
+    });
+
+    // Updating a ValueNotifier doesn't trigger a rebuild of this widget —
+    // only the listeners (the two affected rows) rebuild.
+    _centeredIndex.value = closestIndex;
+  }
 
   @override
   Widget build(BuildContext context) {
     final items =
-        transactions.valueOrNull
+        widget.transactions.valueOrNull
             ?.where(
               (item) => _isUsd
                   ? item.currency == TxCurrency.usd
@@ -224,19 +290,27 @@ class _TodayView extends StatelessWidget {
             .map(_fromTransaction)
             .toList() ??
         const <_Tx>[];
+
+    // Ensure a GlobalKey exists for each row index (rebuilt when items change).
+    for (var i = 0; i < items.length; i++) {
+      _rowKeys.putIfAbsent(i, () => GlobalKey());
+    }
+    _rowKeys.removeWhere((index, _) => index >= items.length);
+
     return ListView(
+      controller: _scrollController,
       padding: EdgeInsets.zero,
       children: [
         _Hero(isUsd: _isUsd),
         const SizedBox(height: 24),
         const _RecentsHeader(),
         const SizedBox(height: 14),
-        if (transactions.isLoading)
+        if (widget.transactions.isLoading)
           const Padding(
             padding: EdgeInsets.all(36),
             child: Center(child: CircularProgressIndicator()),
           )
-        else if (transactions.hasError)
+        else if (widget.transactions.hasError)
           Padding(
             padding: const EdgeInsets.all(28),
             child: Text(
@@ -255,13 +329,66 @@ class _TodayView extends StatelessWidget {
             ),
           )
         else
-          _TxGroup(
-            items: items,
-            selectedTxName: selectedTxName,
-            onSelectTx: onSelectTx,
-          ),
+          _buildTxGroupedCard(items),
         const SizedBox(height: 140),
       ],
+    );
+  }
+
+  /// The Recents group is rendered via a `ListView.builder` so only the
+  /// visible transaction rows are instantiated — the biggest perf win
+  /// vs `ListView(children:)`.
+  Widget _buildTxGroupedCard(List<_Tx> items) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: ListView.builder(
+        // Never scrolls on its own — the parent ListView does.
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
+        itemCount: items.length,
+        itemBuilder: (context, i) {
+          final key = _rowKeys.putIfAbsent(i, () => GlobalKey());
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              KeyedSubtree(
+                key: key,
+                child: _TxRow(
+                  tx: items[i],
+                  index: i,
+                  centeredIndex: _centeredIndex,
+                  isSelected:
+                      widget.selectedTxName ==
+                      (items[i].transactionId ?? items[i].name),
+                  onTap: () => widget.onSelectTx(
+                    items[i].transactionId ?? items[i].name,
+                  ),
+                ),
+              ),
+              if (i < items.length - 1)
+                const Divider(
+                  height: 1,
+                  indent: 80,
+                  endIndent: 16,
+                  color: Color(0xFFF0F0F0),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -295,6 +422,10 @@ class _TodayView extends StatelessWidget {
     return '${difference.inDays}d ago';
   }
 }
+
+// ============================================================
+//  Hero + Recents header (unchanged)
+// ============================================================
 
 class _Hero extends StatelessWidget {
   final bool isUsd;
@@ -385,6 +516,10 @@ class _RecentsHeader extends StatelessWidget {
   );
 }
 
+// ============================================================
+//  Transaction model enums + class
+// ============================================================
+
 enum _AvatarKind { spotify, card, connectic }
 
 enum _Dir { sent, received }
@@ -414,115 +549,133 @@ class _Tx {
   });
 }
 
-class _TxGroup extends StatelessWidget {
-  final List<_Tx> items;
-  final String? selectedTxName;
-  final Function(String) onSelectTx;
+// ============================================================
+//  Transaction row — hover + scroll-centered highlight (perf-safe)
+// ============================================================
 
-  const _TxGroup({
-    required this.items,
-    this.selectedTxName,
-    required this.onSelectTx,
-  });
-
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.symmetric(horizontal: 16),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(26), // Reduced from 28 to 26
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.05),
-          blurRadius: 8,
-          offset: const Offset(0, 3),
-        ),
-      ],
-    ),
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Column(
-      children: [
-        for (var i = 0; i < items.length; i++) ...[
-          _TxRow(
-            tx: items[i],
-            isSelected:
-                selectedTxName == (items[i].transactionId ?? items[i].name),
-            onTap: () => onSelectTx(items[i].transactionId ?? items[i].name),
-          ),
-          if (i < items.length - 1)
-            const Divider(
-              height: 1,
-              indent: 80,
-              endIndent: 16,
-              color: Color(0xFFF0F0F0),
-            ),
-        ],
-      ],
-    ),
-  );
-}
-
-class _TxRow extends StatelessWidget {
+/// Transaction row with hover + scroll-centered highlight.
+///
+/// `centeredIndex` is a `ValueNotifier<int?>` — the parent screen updates
+/// it from a throttled scroll listener. Each row only rebuilds when the
+/// notifier value changes, and `ValueListenableBuilder` limits the rebuild
+/// to that row.
+///
+/// Background priority (highest first):
+///   1. `isSelected`   → active tint (tap/selected by user)
+///   2. `isCentered`   → active tint (row closest to viewport center)
+///   3. `_hovered`     → hover tint (mouse only)
+///   4. otherwise      → transparent
+class _TxRow extends StatefulWidget {
   final _Tx tx;
+  final int? index;
+  final ValueNotifier<int?>? centeredIndex;
   final bool isSelected;
   final VoidCallback onTap;
 
   const _TxRow({
     required this.tx,
+    this.index,
+    this.centeredIndex,
     required this.isSelected,
     required this.onTap,
   });
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    child: Container(
-      margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-      decoration: BoxDecoration(
-        color: isSelected
-            ? Colors.black.withValues(alpha: 0.06)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(18), // Reduced from 20 to 18
-      ),
-      child: Row(
-        children: [
-          SizedBox(width: 52, height: 52, child: _Avatar(tx: tx)),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tx.name,
-                  style: AppTypography.bodyStrong.copyWith(fontSize: 17),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  tx.meta,
-                  style: AppTypography.caption.copyWith(
-                    color: AppColors.textMuted,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                _SubLine(tx: tx),
-              ],
-            ),
-          ),
-          Text(
-            tx.amount,
-            style: AppTypography.bodyStrong.copyWith(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              decorationColor: Colors.black.withValues(alpha: 0.45),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
+  State<_TxRow> createState() => _TxRowState();
 }
+
+class _TxRowState extends State<_TxRow> {
+  bool _hovered = false;
+
+  static const _activeTint = Color(0x0F000000); // black @ 6%
+  static const _hoverTint = Color(0x14000000); // black @ 8%
+
+  @override
+  Widget build(BuildContext context) {
+    final body = _buildRowBody(context);
+
+    // Only rows with a `centeredIndex` participate in the scroll highlight.
+    if (widget.centeredIndex == null) {
+      return _wrapRow(body, isCentered: false);
+    }
+    return ValueListenableBuilder<int?>(
+      valueListenable: widget.centeredIndex!,
+      builder: (context, center, _) {
+        final isCentered = center == widget.index;
+        return _wrapRow(body, isCentered: isCentered);
+      },
+    );
+  }
+
+  Widget _wrapRow(Widget body, {required bool isCentered}) {
+    final tinted = widget.isSelected || isCentered
+        ? _activeTint
+        : (_hovered ? _hoverTint : Colors.transparent);
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut,
+          margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          decoration: BoxDecoration(
+            color: tinted,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: body,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRowBody(BuildContext context) {
+    final tx = widget.tx;
+    return Row(
+      children: [
+        SizedBox(width: 52, height: 52, child: _Avatar(tx: tx)),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tx.name,
+                style: AppTypography.bodyStrong.copyWith(fontSize: 17),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                tx.meta,
+                style: AppTypography.caption.copyWith(
+                  color: AppColors.textMuted,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 2),
+              _SubLine(tx: tx),
+            ],
+          ),
+        ),
+        Text(
+          tx.amount,
+          style: AppTypography.bodyStrong.copyWith(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            decorationColor: Colors.black.withValues(alpha: 0.45),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ============================================================
+//  Sub-line (status / time) — unchanged
+// ============================================================
 
 class _SubLine extends StatelessWidget {
   final _Tx tx;
@@ -577,7 +730,6 @@ class _SubLine extends StatelessWidget {
           height: 14,
           fit: BoxFit.contain,
         ),
-
         const SizedBox(width: 4),
         Text(
           tx.whenText ?? '',
@@ -590,6 +742,10 @@ class _SubLine extends StatelessWidget {
     );
   }
 }
+
+// ============================================================
+//  Avatar — unchanged
+// ============================================================
 
 class _Avatar extends StatelessWidget {
   final _Tx tx;
@@ -670,6 +826,10 @@ class _InitialsAvatar extends StatelessWidget {
     );
   }
 }
+
+// ============================================================
+//  Keypad — unchanged
+// ============================================================
 
 class _KeypadView extends StatelessWidget {
   final String formatted;

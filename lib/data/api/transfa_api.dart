@@ -9,6 +9,8 @@ import '../models/support.dart';
 import '../models/transaction.dart';
 import '../models/user.dart';
 import '../models/wallet.dart';
+import '../models/residence.dart';
+import '../models/daily_bread.dart';
 
 abstract interface class TransfaApi {
   Future<RegistrationStart> startRegistration(String phoneNumber);
@@ -21,6 +23,11 @@ abstract interface class TransfaApi {
     required String phoneNumber,
     required String otp,
     required String otpReference,
+  });
+
+  Future<Map<String, dynamic>> verifyNinFace({
+    required String nin,
+    required String? avatarUrl,
   });
   Future<AppUser> completeRegistration({
     required String registrationToken,
@@ -85,6 +92,33 @@ abstract interface class TransfaApi {
   Future<DedicatedVirtualAccount> getDva();
   Future<DedicatedVirtualAccount> createDva();
   Future<void> markAddMoneyClicked();
+
+  /// Returns the saved residence, or null when the server reports
+  /// `exists = false` (no residence saved yet).
+  Future<Residence?> getResidence();
+
+  /// Create or replace the residence. 201 on success.
+  Future<Residence> createResidence({
+    required String addressLine,
+    required String postalCode,
+    required String city,
+    required String state,
+    required String landmark,
+    required String country,
+  });
+
+  /// Partial update. 200 on success.
+  Future<Residence> updateResidence({
+    String? addressLine,
+    String? postalCode,
+    String? city,
+    String? state,
+    String? landmark,
+    String? country,
+  });
+
+  /// Delete the residence. 200 on success.
+  Future<void> deleteResidence();
   Future<Map<String, dynamic>> verifyNin(String nin);
   Future<Map<String, dynamic>> confirmNinOtp({
     required String otpReference,
@@ -214,5 +248,26 @@ abstract interface class TransfaApi {
   Future<SupportAttachment> uploadSupportAttachment({
     required Uint8List bytes,
     required String fileName,
+  });
+
+  Future<DailyBread> getDailyBread({String? type});
+  Future<DailyBreadUnreadCounts> getDailyBreadUnreadCounts();
+  Future<List<DataPlan>> listDataPlans();
+  Future<DailyBreadGift> getDailyBreadGift(String id);
+  Future<Map<String, dynamic>> openDailyBreadGift(String id);
+  Future<Map<String, dynamic>> confirmDailyBreadResidence(String id);
+
+  /// Fee-free Transfer-to-Transfer quote.
+  Future<TransferQuote> quoteInternalTransfer({
+    required String receiverPhoneNumber,
+    required double amount,
+    required String narration,
+  });
+
+  /// Confirm the internal transfer.
+  Future<AppTransaction> confirmInternalTransfer({
+    required String quoteId,
+    required String passcode,
+    required String narration,
   });
 }

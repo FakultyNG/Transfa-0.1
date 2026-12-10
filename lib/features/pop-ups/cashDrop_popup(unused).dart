@@ -521,7 +521,9 @@ class _CashDropControl extends StatelessWidget {
           decoration: BoxDecoration(
             gradient: active
                 ? const LinearGradient(
-                    colors: [Color(0xFF00E9F8), Color(0xFF0D7BE1)],
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [Color(0xFF07B826), Color(0xFF4EE659)],
                   )
                 : null,
             borderRadius: BorderRadius.circular(35),

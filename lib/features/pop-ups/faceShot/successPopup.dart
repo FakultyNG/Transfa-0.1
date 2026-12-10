@@ -191,37 +191,71 @@ class SuccessPopupState extends State<SuccessPopup>
                           const SizedBox(height: 20),
                           Padding(
                             padding: const EdgeInsets.fromLTRB(30, 0, 30, 30),
-                            child: GestureDetector(
-                              onTap: () {
-                                Navigator.of(context).pop();
-                                Navigator.of(context).pop();
-                                context.push(Routes.createPin);
-                              },
-                              child: Container(
-                                width: 270,
-                                height: 58,
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      AppColors.primaryLight,
-                                      AppColors.primary,
-                                    ],
+                            child: Row(
+                              children: [
+                                // Retake — white background, black text
+                                Expanded(
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      // Just pop the popup — the user returns to the face-shot screen
+                                      // that pushed it, ready to retake.
+                                      Navigator.of(context).pop();
+                                    },
+                                    child: Container(
+                                      height: 58,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFCFCFB),
+                                        borderRadius: BorderRadius.circular(35),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: const Text(
+                                        'Retake',
+                                        style: TextStyle(
+                                          fontFamily: 'Roboto',
+                                          fontSize: 17,
+                                          letterSpacing: 0.02,
+                                          color: Colors.black,
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                  borderRadius: BorderRadius.circular(35),
                                 ),
-                                alignment: Alignment.center,
-                                child: const Text(
-                                  'Continue',
-                                  style: TextStyle(
-                                    fontFamily: 'Roboto',
-                                    fontSize: 17,
-                                    letterSpacing: 0.02,
-                                    color: Color(0xFFFCFCFB),
+                                const SizedBox(width: 12),
+                                // Continue — green gradient (original)
+                                Expanded(
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      Navigator.of(context).pop();
+                                      Navigator.of(context).pop();
+                                      context.push(Routes.createPin);
+                                    },
+                                    child: Container(
+                                      height: 58,
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [
+                                            AppColors.primaryLight,
+                                            AppColors.primary,
+                                          ],
+                                        ),
+                                        borderRadius: BorderRadius.circular(35),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: const Text(
+                                        'Continue',
+                                        style: TextStyle(
+                                          fontFamily: 'Roboto',
+                                          fontSize: 17,
+                                          letterSpacing: 0.02,
+                                          color: Color(0xFFFCFCFB),
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
+                              ],
                             ),
                           ),
                         ],

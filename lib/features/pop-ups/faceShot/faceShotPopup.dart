@@ -111,15 +111,12 @@ class FaceShotPopupState extends State<FaceShotPopup>
                                   Container(
                                     width: 40,
                                     height: 40,
-                                    decoration: BoxDecoration(
-                                      color: Colors.black,
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
+
                                     child: Center(
                                       child: SvgPicture.asset(
-                                        Assets.transfaLife,
-                                        width: 16,
-                                        height: 20,
+                                        Assets.faceShot,
+                                        width: 40,
+                                        height: 40,
                                         fit: BoxFit.contain,
                                       ),
                                     ),
@@ -161,7 +158,7 @@ class FaceShotPopupState extends State<FaceShotPopup>
                             ),
                             const SizedBox(height: 20),
                             Text(
-                              'Your Face Shot is your identity at work, online & everywhere you go. Dress professionally, face forward, and take your finest shot.',
+                              'Your Face Shot is your identity at work, online & everywhere you go. Look good, face forward, and take your finest shot.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontFamily: 'Roboto',

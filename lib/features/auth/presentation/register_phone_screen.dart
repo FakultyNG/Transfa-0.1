@@ -72,8 +72,9 @@ class _RegisterPhoneScreenState extends ConsumerState<RegisterPhoneScreen> {
         context.push(Routes.unlockPasscode, extra: enteredNumber);
         return;
       }
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -97,58 +98,71 @@ class _RegisterPhoneScreenState extends ConsumerState<RegisterPhoneScreen> {
           padding: const EdgeInsets.fromLTRB(20, 80, 20, 28),
           child: Column(
             children: [
-              _GlassWrapper(
-                child: Column(
-                  children: [
-                    Image.asset(Assets.welcomeHome, width: 72, height: 72),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Welcome Home',
-                      style: AppTypography.subheading.copyWith(
-                        color: const Color(0xFF8E8E93),
-                        fontWeight: FontWeight.w500,
-                        fontSize: 21,
-                      ),
+              Column(
+                children: [
+                  Image.asset(Assets.welcomeHome, width: 72, height: 72),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Welcome Home',
+                    style: AppTypography.subheading.copyWith(
+                      color: const Color(0xFF8E8E93),
+                      fontWeight: FontWeight.w500,
+                      fontSize: 21,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Continue with your phone',
-                      style: AppTypography.displayMedium.copyWith(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 21,
-                      ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Continue with your phone',
+                    style: AppTypography.displayMedium.copyWith(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 21,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 22),
+
+              const SizedBox(height: 62),
               _GlassWrapper(
                 child: Column(
                   children: [
-                    Row(
-                      children: [
-                        const SizedBox(height: 35),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(10, 0, 0, 0),
-                          child: SizedBox(
-                            width: 32,
-                            height: 26,
-                            child: SvgPicture.asset(
-                              Assets.Nigerian_Flag,
-                              width: 40,
-                              height: 30,
-                            ),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 15),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            children: [
+                              const SizedBox(height: 35),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(10, 0, 0, 0),
+                                child: SizedBox(
+                                  width: 32,
+                                  height: 26,
+                                  child: SvgPicture.asset(
+                                    Assets.Nigerian_Flag,
+                                    width: 40,
+                                    height: 30,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              Text(
+                                'Nigeria',
+                                style: AppTypography.subheading.copyWith(
+                                  fontSize: 17,
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(width: 7),
-                        Text(
-                          'Nigeria',
-                          style: AppTypography.subheading.copyWith(
-                            fontSize: 17,
+                          SvgPicture.asset(
+                            Assets.locationAlt,
+                            width: 24,
+                            height: 24,
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
+
                     const SizedBox(height: 16),
                     _PhoneField(controller: _phone, loading: _loading),
                     const SizedBox(height: 18),
@@ -186,7 +200,8 @@ class _RegisterPhoneScreenState extends ConsumerState<RegisterPhoneScreen> {
                         ),
                         children: [
                           const TextSpan(
-                            text: 'As you continue, your activity and interactions help improve the service. When you pay & receive money, we also use your history to tailor your experience.\n',
+                            text:
+                                'As you continue, your interactions help improve the service. When you pay & receive money, we may also use your history to tailor your daily cash. ',
                           ),
                           TextSpan(
                             text: 'See how your info is managed…',

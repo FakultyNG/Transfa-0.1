@@ -564,10 +564,10 @@ class _ViewBalancePopupState extends State<ViewBalancePopup>
                                                             const LinearGradient(
                                                               colors: [
                                                                 Color(
-                                                                  0xFF00E9F8,
+                                                                  0xFF4EE659,
                                                                 ),
                                                                 Color(
-                                                                  0xFF0D7BE1,
+                                                                  0xFF4EE659,
                                                                 ),
                                                               ],
                                                             ),
