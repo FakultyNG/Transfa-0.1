@@ -16,7 +16,6 @@ import '../../data/models/transaction.dart';
 import '../../data/repositories/repositories.dart';
 import '../transfers/presentation/transfer_state.dart';
 import '../../data/models/device_features.dart';
-import 'transfaAccountFound_popup.dart';
 
 enum _CashDropMode { receive, pay }
 
@@ -83,7 +82,9 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
       );
       final controller = CameraController(
         selected.isNotEmpty ? selected.first : cameras.first,
-        ResolutionPreset.high,
+        // Medium is sufficient for the centered face fingerprint and makes
+        // automatic captures complete quickly on lower-end devices.
+        ResolutionPreset.medium,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
@@ -131,7 +132,7 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
     if (!mounted || _mode != _CashDropMode.pay) return;
     if (_cameraController?.value.isInitialized != true) return;
     _autoScanTimer?.cancel();
-    _autoScanTimer = Timer.periodic(const Duration(milliseconds: 1400), (_) {
+    _autoScanTimer = Timer.periodic(const Duration(milliseconds: 2500), (_) {
       _scan(automatic: true);
     });
   }
