@@ -19,6 +19,8 @@ workflows:
     scripts:
       - name: Install dependencies
         script: flutter pub get
+      - name: Apply iOS code signing profiles
+        script: xcode-project use-profiles
       - name: Calculate increasing iOS build number
         script: |
           set -e
