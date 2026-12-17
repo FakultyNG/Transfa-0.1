@@ -1033,7 +1033,7 @@ class _WelcomeHomePhoneScreenState extends State<WelcomeHomePhoneScreen> {
                   ),
                   const SizedBox(width: 18),
                   _BottomSquare(
-                    label: 'Unlock\nwith Face',
+                    label: 'Unlock',
                     onTap: validPhone
                         ? () =>
                               context.push(Routes.faceShotUnlock, extra: phone)
