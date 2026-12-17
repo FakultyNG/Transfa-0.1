@@ -6,6 +6,7 @@ import 'package:camera/camera.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/svg.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 import 'package:transfa/shared/widgets/async_action_button.dart';
 
@@ -35,6 +36,7 @@ class _LockscreenShell extends StatelessWidget {
   final VoidCallback onBack;
   final Widget? leftButton;
   final Widget? rightButton;
+  final Widget? middleButton;
   final bool busy;
 
   const _LockscreenShell({
@@ -45,6 +47,7 @@ class _LockscreenShell extends StatelessWidget {
     required this.onBack,
     this.leftButton,
     this.rightButton,
+    this.middleButton,
     this.busy = false,
   });
 
@@ -87,6 +90,10 @@ class _LockscreenShell extends StatelessWidget {
               ),
             ),
             const Spacer(),
+            if (middleButton != null) ...[
+              middleButton!,
+              const SizedBox(height: 14),
+            ],
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -268,6 +275,57 @@ class _UnlockPasscodeScreenState extends ConsumerState<UnlockPasscodeScreen> {
   String _code = '';
   bool _loading = false;
 
+  Future<void> _unlockWithBiometrics() async {
+    if (_loading) return;
+    setState(() => _loading = true);
+    try {
+      final status = await ref.read(biometricStatusProvider.future);
+      if (!status.enabled) {
+        throw StateError('Enable biometrics in Settings before using it here.');
+      }
+      final localAuth = LocalAuthentication();
+      if (!await localAuth.canCheckBiometrics ||
+          !await localAuth.isDeviceSupported()) {
+        throw StateError('Device biometrics are not available.');
+      }
+      final authenticated = await localAuth.authenticate(
+        localizedReason: 'Unlock Transfa',
+        biometricOnly: true,
+      );
+      if (!authenticated) return;
+
+      // The local biometric unlock only gates the existing session. The
+      // authenticated profile request confirms that the access/refresh token
+      // is still valid before protected UI is exposed.
+      final user = await ref.read(authRepositoryProvider).getProfile();
+      ref.read(currentUserProvider.notifier).state = user;
+      final destination = unlockAppAndTakePendingRoute(ref);
+      if (mounted) context.go(destination);
+    } on ApiException catch (error) {
+      if (error.statusCode == 401 || error.statusCode == 403) {
+        await ref.read(sessionStoreProvider).clear();
+        ref.read(currentUserProvider.notifier).state = null;
+        if (mounted) {
+          context.go(Routes.welcomeHomePhone, extra: widget.phoneNumber);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Your session expired. Please log in again.'),
+            ),
+          );
+        }
+        return;
+      }
+      rethrow;
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   Future<void> _tap(String d) async {
     if (_loading) return;
     setState(() {
@@ -345,6 +403,17 @@ class _UnlockPasscodeScreenState extends ConsumerState<UnlockPasscodeScreen> {
         label: 'Forgot Passcode',
         onTap: () => context.push(Routes.recoveryStartkey),
       ),
+      middleButton: ref
+          .watch(biometricStatusProvider)
+          .maybeWhen(
+            data: (status) => status.enabled
+                ? _PillTextButton(
+                    label: 'Unlock Transfa with biometrics',
+                    onTap: _unlockWithBiometrics,
+                  )
+                : null,
+            orElse: () => null,
+          ),
     );
   }
 }
