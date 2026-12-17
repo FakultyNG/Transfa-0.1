@@ -1,0 +1,51 @@
+workflows:
+  ios-testflight:
+    name: Transfa iOS TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      flutter: stable
+      xcode: latest
+      groups:
+        - app_store_connect
+      vars:
+        API_BASE_URL: https://api.transfaintel.xyz
+        BUNDLE_ID: com.transfa.app
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.transfa.app
+    scripts:
+      - name: Install dependencies
+        script: flutter pub get
+      - name: Calculate increasing iOS build number
+        script: |
+          set -e
+
+          CURRENT_BUILD=$(sed -n 's/^version: .*+\([0-9][0-9]*\)$/\1/p' pubspec.yaml)
+          CURRENT_BUILD=${CURRENT_BUILD:-0}
+          CODEMAGIC_BUILD=${PROJECT_BUILD_NUMBER:-${BUILD_NUMBER:-0}}
+
+          if ! [[ "$CODEMAGIC_BUILD" =~ ^[0-9]+$ ]]; then
+            CODEMAGIC_BUILD=0
+          fi
+
+          NEXT_BUILD=$CODEMAGIC_BUILD
+          if [ "$NEXT_BUILD" -le "$CURRENT_BUILD" ]; then
+            NEXT_BUILD=$((CURRENT_BUILD + 1))
+          fi
+
+          echo "Using iOS build number: $NEXT_BUILD"
+          echo "TRANSFA_BUILD_NUMBER=$NEXT_BUILD" >> "$CM_ENV"
+      - name: Build signed IPA
+        script: |
+          flutter build ipa \
+            --release \
+            --build-number="$TRANSFA_BUILD_NUMBER" \
+            --dart-define=API_BASE_URL="$API_BASE_URL"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

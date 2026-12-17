@@ -77,6 +77,18 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
       await controller.initialize();
+      // Let iOS/Android settle focus and exposure on the CashDrop image before
+      // the first automatic snapshot. These calls are best-effort because a
+      // few camera devices do not expose manual focus/exposure points.
+      try {
+        await controller.setFocusMode(FocusMode.auto);
+        await controller.setExposureMode(ExposureMode.auto);
+        await controller.setFocusPoint(const Offset(0.5, 0.5));
+        await controller.setExposurePoint(const Offset(0.5, 0.5));
+      } catch (_) {
+        // The preview can still capture successfully with device defaults.
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 500));
       if (!mounted || _mode != _CashDropMode.pay) {
         await controller.dispose();
         return;
@@ -170,6 +182,7 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
     String? errorMessage;
 
     try {
+      // Always match against the actual snapshot, never the preview frame.
       final image = await controller.takePicture();
       final bytes = await image.readAsBytes();
       match = await ref

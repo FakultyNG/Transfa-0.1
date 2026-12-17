@@ -8,7 +8,11 @@ import Flutter
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     
-    let controller: FlutterViewController = window?.rootViewController as! FlutterViewController
+    guard let controller = window?.rootViewController as? FlutterViewController else {
+      // Avoid a release-only startup crash if iOS has not attached the Flutter
+      // root controller yet.
+      return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    }
     let wifiChannel = FlutterMethodChannel(name: "app.settings/wifi", binaryMessenger: controller.binaryMessenger)
     let cellularChannel = FlutterMethodChannel(name: "app.settings/cellular", binaryMessenger: controller.binaryMessenger)
     
