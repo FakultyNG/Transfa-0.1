@@ -9,28 +9,11 @@ import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 import 'package:transfa/shared/widgets/transfa_logo.dart';
 
 class VerifyNinPopup extends StatefulWidget {
-  /// Reference returned by `POST /api/v1/kyc/nin/verify` — required to
-  /// confirm the OTP.
   final String otpReference;
-
-  /// Full or masked phone number the OTP was sent to. The popup renders the
-  /// last 4 digits in the header.
   final String maskedPhone;
-
-  /// Starting countdown in seconds (defaults to 59 → "00:59").
   final int countdownSeconds;
-
-  /// Called when the user taps "Send New Code" or when the countdown hits 0
-  /// and the user taps it. The popup will call this **before** resetting the
-  /// countdown, so the parent can re-request an OTP from the backend.
   final Future<void> Function()? onResend;
-
-  /// Called when the user taps "Cancel".
   final VoidCallback? onCancel;
-
-  /// Called with the 6-digit code. The parent is responsible for actually
-  /// calling the confirm endpoint and (on success) popping the dialog with
-  /// `true`.
   final Future<void> Function(String code)? onCodeSubmitted;
 
   const VerifyNinPopup({
@@ -58,8 +41,8 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
 
   Timer? _countdownTimer;
   late int _secondsLeft;
+  bool _isVerifying = false;
 
-  // ── Shared design tokens ──────────────────────────────────────
   static const _amazonGreenGradient = LinearGradient(
     begin: Alignment.bottomCenter,
     end: Alignment.topCenter,
@@ -92,11 +75,6 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
 
     _secondsLeft = widget.countdownSeconds;
     _startCountdown();
-
-    _focusNode.addListener(() {
-      // The keyboard may be dismissed by the system; nothing to do here,
-      // but keeping the listener attached is harmless.
-    });
   }
 
   void _startCountdown() {
@@ -123,16 +101,24 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
     return '$minutes:$seconds';
   }
 
-  /// Last 4 digits of the phone the OTP was sent to.
   String get _lastFour {
     final digits = widget.maskedPhone.replaceAll(RegExp(r'\D'), '');
     if (digits.length <= 4) return digits;
     return digits.substring(digits.length - 4);
   }
 
+  Future<void> _handleCodeSubmit(String code) async {
+    if (_isVerifying) return;
+    setState(() => _isVerifying = true);
+    try {
+      await widget.onCodeSubmitted?.call(code);
+    } finally {
+      if (mounted) setState(() => _isVerifying = false);
+    }
+  }
+
   Future<void> _handleSendNewCode() async {
-    if (_secondsLeft > 0) return;
-    // Clear the input and let the parent re-request an OTP.
+    if (_secondsLeft > 0 || _isVerifying) return;
     _codeController.clear();
     setState(() {});
     _requestKeyboard();
@@ -149,7 +135,7 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
   }
 
   void _requestKeyboard() {
-    if (!mounted) return;
+    if (!mounted || _isVerifying) return;
     _focusNode.requestFocus();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -224,9 +210,6 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
     );
   }
 
-  // ============================================================
-  // Header
-  // ============================================================
   Widget _buildVerifyServiceHeader() {
     return SizedBox(
       height: 208,
@@ -274,9 +257,6 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
     );
   }
 
-  // ============================================================
-  // Code frame
-  // ============================================================
   Widget _buildCodeFrame() {
     return SizedBox(
       height: 328,
@@ -295,12 +275,14 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Row(
+                  Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        'Enter the code here',
-                        style: TextStyle(
+                        _isVerifying
+                            ? 'Verifying your code…'
+                            : 'Enter the code here',
+                        style: const TextStyle(
                           fontFamily: 'Roboto',
                           fontSize: 17,
                           fontWeight: FontWeight.w500,
@@ -309,8 +291,8 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
                           color: _buttonBlack,
                         ),
                       ),
-                      SizedBox(width: 10),
-                      SizedBox(
+                      const SizedBox(width: 10),
+                      const SizedBox(
                         width: 26,
                         height: 26,
                         child: AnimatedDottedLoader(),
@@ -332,14 +314,28 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
     );
   }
 
-  // ============================================================
-  // Code input
-  // ============================================================
   Widget _buildCodeInput() {
     const boxWidth = 38.0;
     const boxHeight = 48.0;
     const boxGap = 8.0;
     const totalWidth = (boxWidth * 6) + (boxGap * 5);
+
+    if (_isVerifying) {
+      return SizedBox(
+        width: totalWidth,
+        height: boxHeight,
+        child: const Center(
+          child: SizedBox(
+            width: 26,
+            height: 26,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.5,
+              valueColor: AlwaysStoppedAnimation<Color>(_buttonBlack),
+            ),
+          ),
+        ),
+      );
+    }
 
     return SizedBox(
       width: totalWidth,
@@ -365,7 +361,7 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
                 onChanged: (value) {
                   setState(() {});
                   if (value.length == 6) {
-                    widget.onCodeSubmitted?.call(value);
+                    _handleCodeSubmit(value);
                   }
                 },
                 decoration: const InputDecoration(
@@ -420,11 +416,8 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
     );
   }
 
-  // ============================================================
-  // Send New Code
-  // ============================================================
   Widget _buildSendNewCodeButton() {
-    final canResend = _secondsLeft == 0;
+    final canResend = _secondsLeft == 0 && !_isVerifying;
 
     return GestureDetector(
       onTap: canResend ? _handleSendNewCode : null,
@@ -482,30 +475,32 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
     );
   }
 
-  // ============================================================
-  // Cancel
-  // ============================================================
   Widget _buildCancelButton() {
     return GestureDetector(
-      onTap: widget.onCancel,
-      child: Container(
-        height: 58,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: _glassWhite,
-          borderRadius: BorderRadius.circular(35),
-        ),
-        child: ShaderMask(
-          shaderCallback: (bounds) => _lightingRedGradient.createShader(bounds),
-          child: const Text(
-            'Cancel',
-            style: TextStyle(
-              fontFamily: 'Roboto',
-              fontSize: 17,
-              fontWeight: FontWeight.w400,
-              height: 1.5,
-              letterSpacing: 0.02,
-              color: Colors.white,
+      onTap: _isVerifying ? null : widget.onCancel,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 150),
+        opacity: _isVerifying ? 0.5 : 1.0,
+        child: Container(
+          height: 58,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: _glassWhite,
+            borderRadius: BorderRadius.circular(35),
+          ),
+          child: ShaderMask(
+            shaderCallback: (bounds) =>
+                _lightingRedGradient.createShader(bounds),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(
+                fontFamily: 'Roboto',
+                fontSize: 17,
+                fontWeight: FontWeight.w400,
+                height: 1.5,
+                letterSpacing: 0.02,
+                color: Colors.white,
+              ),
             ),
           ),
         ),

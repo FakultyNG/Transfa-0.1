@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/assets.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/error_messages.dart';
 import '../../../data/models/user.dart';
 import '../../../data/repositories/repositories.dart';
 import '../../../shared/widgets/transfa_logo.dart';
@@ -16,22 +17,12 @@ import '../../../shared/widgets/wallpaper_scaffold.dart';
 import '../../../features/pop-ups/cashdrop_popup.dart';
 import '../../../features/pop-ups/transfaAccountShare_popup.dart';
 
-/// Frosted "Add Money" widget pair — intro card explaining the feature
-/// and an account-share card with Copy/Share/CashDrop actions.
 class AddMoneyScreen extends ConsumerWidget {
   const AddMoneyScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dva = ref.watch(dvaProvider);
-    final account = dva.maybeWhen(
-      data: (d) => d.accountNumber,
-      orElse: () => '—',
-    );
-    final bankName = dva.maybeWhen(
-      data: (d) => d.bankName,
-      orElse: () => 'Bank',
-    );
     final sessionUser = ref.watch(currentUserProvider);
     final profileUser = ref
         .watch(profileProvider)
@@ -45,6 +36,23 @@ class AddMoneyScreen extends ConsumerWidget {
     final shareUser = profileUser?.copyWith(
       avatarUrl: cashDropImage ?? profileUser.avatarUrl,
     );
+
+    final accountNumber = dva.maybeWhen(
+      data: (d) => d.accountNumber,
+      orElse: () => '',
+    );
+    final bankName = dva.maybeWhen(data: (d) => d.bankName, orElse: () => '');
+
+    final hasAccount =
+        accountNumber.isNotEmpty && bankName.isNotEmpty && bankName != '—';
+
+    String? errorMessage;
+    if (dva.hasError) {
+      errorMessage = userFacingError(dva.error!);
+    } else if (dva.hasValue && !hasAccount) {
+      errorMessage =
+          'Your funding account is not ready yet. Pull to refresh or try again.';
+    }
 
     return WallpaperScaffold(
       darken: 0.55,
@@ -65,14 +73,26 @@ class AddMoneyScreen extends ConsumerWidget {
                 const Spacer(flex: 2),
                 const _IntroWidget(),
                 const SizedBox(height: 22),
-                _ShareWidget(
-                  user: shareUser,
-                  account: account.replaceAllMapped(
-                    RegExp(r'(\d{3})(\d{3})(\d{4})'),
-                    (m) => '${m[1]} ${m[2]} ${m[3]}',
+                if (errorMessage != null)
+                  _ErrorCard(
+                    message: errorMessage,
+                    onRetry: () async {
+                      ref.invalidate(dvaProvider);
+                      await ref.read(dvaProvider.future).catchError((_) {
+                        // Swallow — the widget's watch will re-render with the
+                        // new error state.
+                      });
+                    },
+                  )
+                else if (dva.isLoading)
+                  const _LoadingCard()
+                else
+                  _ShareWidget(
+                    user: shareUser,
+                    account: _formatAccount(accountNumber),
+                    rawAccount: accountNumber,
+                    bankName: bankName,
                   ),
-                  bankName: bankName,
-                ),
                 const Spacer(flex: 3),
                 const Spacer(flex: 1),
               ],
@@ -80,6 +100,13 @@ class AddMoneyScreen extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+
+  String _formatAccount(String account) {
+    return account.replaceAllMapped(
+      RegExp(r'(\d{3})(\d{3})(\d{4})'),
+      (m) => '${m[1]} ${m[2]} ${m[3]}',
     );
   }
 }
@@ -149,16 +176,145 @@ class _IntroWidget extends StatelessWidget {
 }
 
 // ============================================================
-// SHARE WIDGET
+// LOADING CARD
+// ============================================================
+
+class _LoadingCard extends StatelessWidget {
+  const _LoadingCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(32),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(32),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(32),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.32)),
+          ),
+          child: const Center(
+            child: SizedBox(
+              width: 32,
+              height: 32,
+              child: CircularProgressIndicator(
+                strokeWidth: 3,
+                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// ERROR CARD
+// ============================================================
+
+class _ErrorCard extends StatelessWidget {
+  final String message;
+  final Future<void> Function() onRetry;
+  const _ErrorCard({required this.message, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(32),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: const Color(0x33FF4466),
+            borderRadius: BorderRadius.circular(32),
+            border: Border.all(
+              color: const Color(0xFFFF4466).withValues(alpha: 0.5),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    color: Color(0xFFFF4466),
+                    size: 28,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Could not load your funding account',
+                      style: AppTypography.subheading.copyWith(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                message,
+                style: AppTypography.body.copyWith(
+                  color: Colors.white.withValues(alpha: 0.85),
+                  fontSize: 15,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 18),
+              GestureDetector(
+                onTap: onRetry,
+                child: Container(
+                  height: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFFFF7088), Color(0xFFF41E42)],
+                    ),
+                    borderRadius: BorderRadius.circular(35),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text(
+                    'Try again',
+                    style: TextStyle(
+                      fontFamily: 'Roboto',
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                      letterSpacing: 0.02,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// SHARE WIDGET (only rendered when data is valid)
 // ============================================================
 
 class _ShareWidget extends StatefulWidget {
   final AppUser? user;
-  final String account;
+  final String account; // formatted, e.g. "012 345 6789"
+  final String rawAccount; // unformatted, e.g. "0123456789"
   final String bankName;
   const _ShareWidget({
     required this.user,
     required this.account,
+    required this.rawAccount,
     required this.bankName,
   });
 
@@ -179,8 +335,7 @@ class _ShareWidgetState extends State<_ShareWidget> {
   }
 
   void _showTransfaAccountSharePopup() {
-    if (widget.account.replaceAll(' ', '').length != 10 ||
-        widget.bankName == 'Bank') {
+    if (widget.rawAccount.length != 10 || widget.bankName == 'Bank') {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Account details are still loading.')),
       );
@@ -193,23 +348,16 @@ class _ShareWidgetState extends State<_ShareWidget> {
       builder: (context) => TransfaAccountSharePopup(
         user: widget.user,
         bankName: widget.bankName,
-        accountNumber: widget.account.replaceAll(' ', ''),
+        accountNumber: widget.rawAccount,
       ),
     );
   }
 
   void _handleCopy() {
-    Clipboard.setData(ClipboardData(text: widget.account.replaceAll(' ', '')));
-    setState(() {
-      _isCopied = true;
-    });
-    // Reset after 2 seconds
+    Clipboard.setData(ClipboardData(text: widget.rawAccount));
+    setState(() => _isCopied = true);
     Future.delayed(const Duration(seconds: 2), () {
-      if (mounted) {
-        setState(() {
-          _isCopied = false;
-        });
-      }
+      if (mounted) setState(() => _isCopied = false);
     });
   }
 
@@ -251,25 +399,27 @@ class _ShareWidgetState extends State<_ShareWidget> {
           child: const Center(child: TransfaMark(size: 26, white: true)),
         ),
         const SizedBox(width: 14),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.bankName,
-              style: AppTypography.caption.copyWith(
-                color: Colors.white.withValues(alpha: 0.55),
-                fontSize: 16,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.bankName,
+                style: AppTypography.caption.copyWith(
+                  color: Colors.white.withValues(alpha: 0.55),
+                  fontSize: 16,
+                ),
               ),
-            ),
-            Text(
-              widget.account,
-              style: AppTypography.heading.copyWith(
-                color: Colors.white,
-                fontSize: 26,
-                fontWeight: FontWeight.w700,
+              Text(
+                widget.account,
+                style: AppTypography.heading.copyWith(
+                  color: Colors.white,
+                  fontSize: 26,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
@@ -279,7 +429,6 @@ class _ShareWidgetState extends State<_ShareWidget> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
-        // Separate Copy Pill
         _CopyPill(isCopied: _isCopied, onTap: _handleCopy),
         GestureDetector(
           onTap: _showTransfaAccountSharePopup,
@@ -300,14 +449,9 @@ class _ShareWidgetState extends State<_ShareWidget> {
   }
 }
 
-// ============================================================
-// COPY PILL (Separate Widget)
-// ============================================================
-
 class _CopyPill extends StatelessWidget {
   final bool isCopied;
   final VoidCallback onTap;
-
   const _CopyPill({required this.isCopied, required this.onTap});
 
   @override
@@ -322,7 +466,7 @@ class _CopyPill extends StatelessWidget {
             curve: Curves.easeInOut,
             width: 56,
             height: 56,
-            decoration: BoxDecoration(shape: BoxShape.circle),
+            decoration: const BoxDecoration(shape: BoxShape.circle),
             child: Center(
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 300),
@@ -356,14 +500,9 @@ class _CopyPill extends StatelessWidget {
   }
 }
 
-// ============================================================
-// ACTION PILL
-// ============================================================
-
 class _ActionPill extends StatelessWidget {
   final String label;
   final String svgAsset;
-
   const _ActionPill({required this.label, required this.svgAsset});
 
   @override

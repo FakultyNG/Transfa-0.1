@@ -237,14 +237,6 @@ class _MultipleAccountsSheetState extends State<MultipleAccountsSheet> {
                                 width: 120,
                                 height: 120,
                                 decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Color(0xFF00BCF6),
-                                      Color(0xFF006EFF),
-                                    ],
-                                  ),
                                   borderRadius: BorderRadius.circular(120),
                                 ),
                                 child: widget.recipientImageUrl != null
@@ -758,18 +750,6 @@ class _BankRow extends StatelessWidget {
               width: 50,
               height: 50,
               decoration: BoxDecoration(
-                gradient:
-                    bank.gradientColor1 != null && bank.gradientColor2 != null
-                    ? LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [bank.gradientColor1!, bank.gradientColor2!],
-                      )
-                    : const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0xFF07B826), Color(0xFF4EE659)],
-                      ),
                 borderRadius: BorderRadius.circular(35),
                 boxShadow: const [
                   BoxShadow(

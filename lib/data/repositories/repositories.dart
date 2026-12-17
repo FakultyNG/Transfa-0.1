@@ -568,12 +568,12 @@ class DailyBreadRepository {
   final TransfaApi _api;
 
   Future<DailyBread> get({String? type}) => _api.getDailyBread(type: type);
-  Future<DailyBreadUnreadCounts> unreadCounts() =>
-      _api.getDailyBreadUnreadCounts();
-  Future<List<DataPlan>> dataPlans() => _api.listDataPlans();
+
   Future<DailyBreadGift> getGift(String id) => _api.getDailyBreadGift(id);
+
   Future<Map<String, dynamic>> openGift(String id) =>
       _api.openDailyBreadGift(id);
+
   Future<Map<String, dynamic>> confirmResidence(String id) =>
       _api.confirmDailyBreadResidence(id);
 }

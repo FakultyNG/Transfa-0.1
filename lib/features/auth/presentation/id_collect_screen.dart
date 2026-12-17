@@ -1,13 +1,12 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'dart:ui' show ImageFilter;
-
 import '../../../core/constants/assets.dart';
-import '../../../shared/widgets/pill_button.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -15,10 +14,11 @@ import '../../../core/utils/error_messages.dart';
 import '../../../data/api/api_exception.dart';
 import '../../../data/models/auth.dart';
 import '../../../data/repositories/repositories.dart';
-import '../../../shared/widgets/glass_card.dart';
-import '../../../shared/widgets/pressable_scale.dart';
 import '../../../features/pop-ups/transfaBankPrivacy_popup.dart';
 import '../../../features/pop-ups/transfaDone_popup.dart';
+import '../../../shared/widgets/async_action_button.dart';
+import '../../../shared/widgets/glass_card.dart';
+import '../../../shared/widgets/pill_button.dart';
 import 'verify_nin_screen.dart';
 
 class IdCollectScreen extends StatefulWidget {
@@ -27,7 +27,7 @@ class IdCollectScreen extends StatefulWidget {
   final String subtitle;
   final String placeholder;
   final String footerLookupLabel;
-  final void Function(String enteredId) onContinue;
+  final Future<void> Function(String enteredId) onContinue;
 
   const IdCollectScreen({
     super.key,
@@ -59,6 +59,12 @@ class _IdCollectScreenState extends State<IdCollectScreen> {
       barrierColor: Colors.black.withValues(alpha: 0.5),
       builder: (context) => TransfaBankPrivacyPopup(),
     );
+  }
+
+  Future<void> _handleVerify() async {
+    final cleanId = _ctrl.text.replaceAll(RegExp(r'\s'), '');
+    if (cleanId.length != 11) return;
+    await widget.onContinue(cleanId);
   }
 
   @override
@@ -113,17 +119,7 @@ class _IdCollectScreenState extends State<IdCollectScreen> {
                         placeholder: widget.placeholder,
                       ),
                       const SizedBox(height: 14),
-                      _RedContinue(
-                        onTap: () {
-                          final cleanId = _ctrl.text.replaceAll(
-                            RegExp(r'\s'),
-                            '',
-                          );
-                          if (cleanId.length == 11) {
-                            widget.onContinue(cleanId);
-                          }
-                        },
-                      ),
+                      _RedContinue(onTap: _handleVerify),
                       const SizedBox(height: 14),
                       Row(
                         children: [
@@ -277,40 +273,66 @@ class _IdInputFormatter extends TextInputFormatter {
   }
 }
 
+/// Verify button with an inline spinner while the verify API call runs.
 class _RedContinue extends StatelessWidget {
-  final VoidCallback onTap;
+  final Future<void> Function() onTap;
   const _RedContinue({required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return PressableScale(
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          height: 60,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [AppColors.primaryLight, AppColors.primary],
-            ),
-            borderRadius: BorderRadius.circular(40),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.28),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
-              ),
-            ],
+    return AsyncActionButton(
+      onPressed: onTap,
+      loadingChild: Container(
+        height: 60,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [AppColors.primaryLight, AppColors.primary],
           ),
-          alignment: Alignment.center,
-          child: Text(
-            'Verify',
-            style: AppTypography.subheading.copyWith(
-              color: Colors.white,
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
+          borderRadius: BorderRadius.circular(40),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withValues(alpha: 0.28),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
             ),
+          ],
+        ),
+        alignment: Alignment.center,
+        child: const SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.5,
+            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+          ),
+        ),
+      ),
+      child: Container(
+        height: 60,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [AppColors.primaryLight, AppColors.primary],
+          ),
+          borderRadius: BorderRadius.circular(40),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withValues(alpha: 0.28),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          'Verify',
+          style: AppTypography.subheading.copyWith(
+            color: Colors.white,
+            fontSize: 20,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),
@@ -358,6 +380,10 @@ class _FooterPill extends StatelessWidget {
     );
   }
 }
+
+// ─────────────────────────────────────────────────────────────
+// Verification modal
+// ─────────────────────────────────────────────────────────────
 
 Future<void> showIdVerificationPopup(
   BuildContext context, {
@@ -556,6 +582,122 @@ class _IdVerificationModalContent extends StatelessWidget {
   }
 }
 
+class _SummaryRow extends StatelessWidget {
+  final String label;
+  final bool labelBold;
+  final Widget value;
+  final String icon;
+
+  const _SummaryRow({
+    required this.label,
+    required this.value,
+    required this.icon,
+    this.labelBold = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Row(
+        children: [
+          Row(
+            children: [
+              SvgPicture.asset(
+                icon,
+                width: 30,
+                height: 30,
+                fit: BoxFit.contain,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: AppTypography.subheading.copyWith(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w400,
+                  color: labelBold ? Colors.black : AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+          const Spacer(),
+          value,
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusSummaryCard extends StatelessWidget {
+  final String idNumber;
+  final String idType;
+  final String? dateOfBirth;
+
+  const _StatusSummaryCard({
+    required this.idNumber,
+    required this.idType,
+    this.dateOfBirth,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(28),
+      ),
+      child: Column(
+        children: [
+          _SummaryRow(
+            label: 'Born',
+            icon: Assets.birthdayCake,
+            labelBold: true,
+            value: Text(
+              _formatDate(dateOfBirth),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w300),
+            ),
+          ),
+          _SummaryRow(
+            label: idType,
+            icon: Assets.nationalID,
+            labelBold: true,
+            value: Text(
+              idNumber,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w300),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatDate(String? value) {
+    if (value == null || value.trim().isEmpty) return 'Not provided';
+    final parsed = DateTime.tryParse(value.trim());
+    if (parsed == null) return value.trim();
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    return '${parsed.day} ${months[parsed.month - 1]} ${parsed.year}';
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// AddBvnScreen & AddNinScreen
+// ─────────────────────────────────────────────────────────────
+
 class AddBvnScreen extends ConsumerWidget {
   const AddBvnScreen({super.key});
 
@@ -721,116 +863,4 @@ class AddNinScreen extends ConsumerWidget {
 bool _ninSupportRequired(Object error) {
   if (error is! ApiException || error.details is! Map) return false;
   return (error.details as Map)['supportRequired'] == true;
-}
-
-class _SummaryRow extends StatelessWidget {
-  final String label;
-  final bool labelBold;
-  final Widget value;
-  final String icon;
-
-  const _SummaryRow({
-    required this.label,
-    required this.value,
-    required this.icon,
-    this.labelBold = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      child: Row(
-        children: [
-          Row(
-            children: [
-              SvgPicture.asset(
-                icon,
-                width: 30,
-                height: 30,
-                fit: BoxFit.contain,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: AppTypography.subheading.copyWith(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w400,
-                  color: labelBold ? Colors.black : AppColors.textMuted,
-                ),
-              ),
-            ],
-          ),
-          const Spacer(),
-          value,
-        ],
-      ),
-    );
-  }
-}
-
-class _StatusSummaryCard extends StatelessWidget {
-  final String idNumber;
-  final String idType;
-  final String? dateOfBirth;
-
-  const _StatusSummaryCard({
-    required this.idNumber,
-    required this.idType,
-    this.dateOfBirth,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(28),
-      ),
-      child: Column(
-        children: [
-          _SummaryRow(
-            label: 'Born',
-            icon: Assets.birthdayCake,
-            labelBold: true,
-            value: Text(
-              _formatDate(dateOfBirth),
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w300),
-            ),
-          ),
-          _SummaryRow(
-            label: idType,
-            icon: Assets.nationalID,
-            labelBold: true,
-            value: Text(
-              idNumber,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w300),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _formatDate(String? value) {
-    if (value == null || value.trim().isEmpty) return 'Not provided';
-    final parsed = DateTime.tryParse(value.trim());
-    if (parsed == null) return value.trim();
-    const months = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
-    return '${parsed.day} ${months[parsed.month - 1]} ${parsed.year}';
-  }
 }

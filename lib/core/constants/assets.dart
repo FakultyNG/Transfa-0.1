@@ -157,6 +157,11 @@ class Assets {
   static const transfaCashHome = '$_img/TransfaCashHome.svg';
   static const cashDropHomeNew = '$_img/CashDropHome.svg';
   static const transfaSupportHome = '$_img/TransfaSupportHome.svg';
+  static const TransfaDailyBreadHome = '$_img/TransfaDailyBreadHome.svg';
+  static const CashStack = '$_img/CashStack.svg';
+  static const Nonbank = '$_img/Nonbank.png';
+  static const SharingOrange = '$_img/SharingOrange.svg';
+  static const AccountName = '$_img/AccountName.svg';
 
   // ---------- Bubbles ----------
   static const redBubble = '$_icon/redBubbles.svg';

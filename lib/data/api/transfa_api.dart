@@ -251,7 +251,7 @@ abstract interface class TransfaApi {
   });
 
   Future<DailyBread> getDailyBread({String? type});
-  Future<DailyBreadUnreadCounts> getDailyBreadUnreadCounts();
+
   Future<List<DataPlan>> listDataPlans();
   Future<DailyBreadGift> getDailyBreadGift(String id);
   Future<Map<String, dynamic>> openDailyBreadGift(String id);

@@ -10,6 +10,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../data/repositories/repositories.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_scaffold.dart';
+import '../../../shared/widgets/async_action_button.dart';
 import '../../../shared/widgets/primary_button.dart';
 
 class SupportTicketScreen extends ConsumerStatefulWidget {
@@ -100,10 +101,21 @@ class _SupportTicketScreenState extends ConsumerState<SupportTicketScreen> {
       appBar: AppBar(
         title: const Text('Support ticket'),
         actions: [
-          IconButton(
-            tooltip: 'Close ticket',
-            onPressed: _close,
-            icon: const Icon(Icons.check_circle_outline_rounded),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: AsyncActionButton(
+              onPressed: _close,
+              loadingChild: const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+              child: IconButton(
+                tooltip: 'Close ticket',
+                onPressed: null,
+                icon: const Icon(Icons.check_circle_outline_rounded),
+              ),
+            ),
           ),
         ],
       ),

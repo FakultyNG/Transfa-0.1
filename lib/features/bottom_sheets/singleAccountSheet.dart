@@ -241,8 +241,9 @@ class _SingleAccountSheetState extends State<SingleAccountSheet> {
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFCFCFB)
-                                .withValues(alpha: 0.1),
+                            color: const Color(
+                              0xFFFCFCFB,
+                            ).withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(35),
                           ),
                           alignment: Alignment.center,
@@ -276,14 +277,6 @@ class _SingleAccountSheetState extends State<SingleAccountSheet> {
                                 height: 120,
                                 padding: const EdgeInsets.all(4),
                                 decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Color(0xFF00BCF6),
-                                      Color(0xFF006EFF),
-                                    ],
-                                  ),
                                   shape: BoxShape.circle,
                                 ),
                                 child: _RecipientAvatar(
@@ -294,7 +287,7 @@ class _SingleAccountSheetState extends State<SingleAccountSheet> {
                               const SizedBox(height: 10),
                               // Recipient Name
                               Text(
-                                widget.recipientName,
+                                widget.recipientName.toTitleCase(),
                                 style: const TextStyle(
                                   fontFamily: 'Arial Rounded MT Bold',
                                   fontWeight: FontWeight.w600,
@@ -340,21 +333,6 @@ class _SingleAccountSheetState extends State<SingleAccountSheet> {
                                   width: 50,
                                   height: 50,
                                   decoration: BoxDecoration(
-                                    gradient:
-                                        gradient1 != null && gradient2 != null
-                                        ? LinearGradient(
-                                            begin: Alignment.topCenter,
-                                            end: Alignment.bottomCenter,
-                                            colors: [gradient1, gradient2],
-                                          )
-                                        : const LinearGradient(
-                                            begin: Alignment.topCenter,
-                                            end: Alignment.bottomCenter,
-                                            colors: [
-                                              Color(0xFF00BCF6),
-                                              Color(0xFF006EFF),
-                                            ],
-                                          ),
                                     borderRadius: BorderRadius.circular(35),
                                     boxShadow: const [
                                       BoxShadow(
@@ -374,13 +352,13 @@ class _SingleAccountSheetState extends State<SingleAccountSheet> {
                                             child: logoToShow.contains('.svg')
                                                 ? SvgPicture.asset(
                                                     logoToShow,
-                                                    width: 30,
-                                                    height: 30,
+                                                    width: 50,
+                                                    height: 50,
                                                   )
                                                 : Image.asset(
                                                     logoToShow,
-                                                    width: 30,
-                                                    height: 30,
+                                                    width: 50,
+                                                    height: 50,
                                                   ),
                                           ),
                                         )
@@ -388,7 +366,7 @@ class _SingleAccountSheetState extends State<SingleAccountSheet> {
                                           child: BankLogo(
                                             bankName: bankNameToShow,
                                             bankCode: widget.bankCode,
-                                            size: 38,
+                                            size: 50,
                                           ),
                                         ),
                                 ),
@@ -815,7 +793,7 @@ class _RecipientAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fallback = _RecipientInitials(name: name);
+    final fallback = SvgPicture.asset(Assets.AccountName);
     final source = imageUrl?.trim() ?? '';
     final Widget avatar;
     if (source.isEmpty) {
@@ -844,35 +822,27 @@ class _RecipientAvatar extends StatelessWidget {
   }
 }
 
-class _RecipientInitials extends StatelessWidget {
-  const _RecipientInitials({required this.name});
+extension StringCasingExtension on String {
+  // Turns "john doe" into "John Doe" (Best for names)
+  String toTitleCase() {
+    if (trim().isEmpty) return this;
+    return split(' ')
+        .map(
+          (word) => word.isEmpty
+              ? ''
+              : '${word[0].toUpperCase()}${word.substring(1).toLowerCase()}',
+        )
+        .join(' ');
+  }
 
-  final String name;
-
-  @override
-  Widget build(BuildContext context) {
-    final words = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((part) => part.isNotEmpty)
-        .toList();
-    final initials = words.isEmpty
-        ? 'TF'
-        : words.take(2).map((part) => part[0].toUpperCase()).join();
-    const colors = [Color(0xFF075E54), Color(0xFFAD1457), Color(0xFF29B6F6)];
-    final color = colors[name.toLowerCase().hashCode.abs() % colors.length];
-    return ColoredBox(
-      color: color,
-      child: Center(
-        child: Text(
-          initials,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 38,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ),
-    );
+  // Turns "john doe" into "johnDoe" (True camelCase)
+  String toCamelCase() {
+    if (trim().isEmpty) return this;
+    final words = trim().split(RegExp(r'\s+'));
+    return words.first.toLowerCase() +
+        words
+            .skip(1)
+            .map((w) => w[0].toUpperCase() + w.substring(1).toLowerCase())
+            .join('');
   }
 }

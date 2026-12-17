@@ -82,7 +82,7 @@ class _CashDropRewardPopupState extends State<CashDropRewardPopup>
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: SizedBox(
                 width: 378,
-                height: 420,
+                height: 440,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(45),
                   child: BackdropFilter(
@@ -107,7 +107,7 @@ class _CashDropRewardPopupState extends State<CashDropRewardPopup>
                             _buildStreakNavigation(),
                             const SizedBox(height: 12),
                             _buildRewardSection(),
-                            const SizedBox(height: 12),
+                            // const SizedBox(height: 12),
                             _buildBottomSection(),
                           ],
                         ),
@@ -184,7 +184,7 @@ class _CashDropRewardPopupState extends State<CashDropRewardPopup>
   // ============================================================
   Widget _buildRewardSection() {
     return SizedBox(
-      height: 180,
+      height: 205,
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(

@@ -187,14 +187,6 @@ class _MultipleBanksSheetState extends State<MultipleBanksSheet> {
                                 width: 120,
                                 height: 120,
                                 decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Color(0xFF00BCF6),
-                                      Color(0xFF006EFF),
-                                    ],
-                                  ),
                                   borderRadius: BorderRadius.circular(120),
                                 ),
                                 child: widget.recipientImageUrl != null

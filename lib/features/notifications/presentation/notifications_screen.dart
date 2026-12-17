@@ -14,6 +14,7 @@ import '../../../core/utils/error_messages.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/notification.dart';
 import '../../../data/repositories/repositories.dart';
+import '../../../shared/widgets/async_action_button.dart';
 
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
@@ -32,7 +33,6 @@ class NotificationsScreen extends ConsumerWidget {
     if (deepLink != null) {
       final route = notificationRoute(deepLink);
       if (route != null) {
-        // Close the overlay first, then push the destination
         Navigator.of(context).pop();
         if (context.mounted) context.push(route);
         return;
@@ -150,13 +150,12 @@ class NotificationsScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    // Done button pinned bottom-right
                     Positioned(
                       right: 20,
                       bottom: 24,
                       child: SafeArea(
-                        child: GestureDetector(
-                          onTap: () async {
+                        child: AsyncActionButton(
+                          onPressed: () async {
                             try {
                               await ref
                                   .read(notificationRepositoryProvider)
@@ -172,6 +171,7 @@ class NotificationsScreen extends ConsumerWidget {
                               );
                             }
                           },
+                          loadingChild: const _DonePillSpinner(),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(34),
                             child: Container(
@@ -222,6 +222,37 @@ class NotificationsScreen extends ConsumerWidget {
     );
   }
 }
+
+/// Spinner shown in the Done pill while `markAllRead` runs. Same
+/// rounded silhouette so the pill doesn't jump.
+class _DonePillSpinner extends StatelessWidget {
+  const _DonePillSpinner();
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(34),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(34),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+        ),
+        child: const SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.5,
+            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── _NotificationTile (unchanged) ─────────────────────────────
 
 class _NotificationTile extends StatefulWidget {
   const _NotificationTile({

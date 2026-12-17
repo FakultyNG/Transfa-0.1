@@ -333,7 +333,7 @@ class _InsufficientMoneySheetState extends State<InsufficientMoneySheet> {
   );
 
   Widget _buildAddMoneyButton() => GestureDetector(
-    onTap: () => context.push(Routes.amount),
+    onTap: () => Navigator.of(context).pop(true),
     child: Container(
       height: 38,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),

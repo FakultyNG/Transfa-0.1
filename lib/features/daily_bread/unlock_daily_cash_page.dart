@@ -8,10 +8,10 @@ import 'package:go_router/go_router.dart';
 import 'package:transfa/core/constants/assets.dart';
 import 'package:transfa/core/router/routes.dart';
 import 'package:transfa/core/utils/error_messages.dart';
-import 'package:transfa/data/models/user.dart';
 import 'package:transfa/data/repositories/repositories.dart';
 import 'package:transfa/features/daily_bread/daily_bread_provider.dart';
 import 'package:transfa/features/pop-ups/dailyBread/verify_nin_popup.dart';
+import 'package:transfa/shared/widgets/async_action_button.dart';
 
 class UnlockDailyCashPage extends ConsumerStatefulWidget {
   const UnlockDailyCashPage({super.key, this.avatarUrl});
@@ -46,15 +46,14 @@ class _UnlockDailyCashPageState extends ConsumerState<UnlockDailyCashPage> {
   bool _ninFilled = false;
   bool _redirecting = false;
   bool _checkingAccess = true;
+
+  /// Kept to disable the NIN text field while the verification request is
+  /// in flight (AsyncActionButton disables the button itself).
   bool _verifying = false;
 
   @override
   void initState() {
     super.initState();
-    final user = ref.read(currentUserProvider);
-    debugPrint('[Unlock] user.avatarUrl = ${user?.avatarUrl}');
-
-    // Existing residence and verified NIN users can go straight to Daily Bread.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _checkDailyBreadAccess();
@@ -66,18 +65,13 @@ class _UnlockDailyCashPageState extends ConsumerState<UnlockDailyCashPage> {
     try {
       final bread = await ref.read(dailyBreadProvider.future);
       hasResidence = bread.residence.exists;
-    } catch (_) {
-      // A residence lookup failure should not prevent the NIN screen from
-      // being shown; the user can still complete the NIN flow.
-    }
+    } catch (_) {}
 
     var ninVerified = false;
     try {
       final status = await ref.read(transfaApiProvider).getKycStatus();
       ninVerified = status['ninVerified'] == true;
-    } catch (_) {
-      // Keep the NIN screen available if the status check cannot complete.
-    }
+    } catch (_) {}
 
     if (!mounted) return;
     if (hasResidence || ninVerified) {
@@ -162,7 +156,6 @@ class _UnlockDailyCashPageState extends ConsumerState<UnlockDailyCashPage> {
     );
   }
 
-  // ── Bubble cluster (unchanged) ───────────────────────────────
   Widget _buildBubbleCluster() {
     return SizedBox(
       width: 144.83,
@@ -419,34 +412,23 @@ class _UnlockDailyCashPageState extends ConsumerState<UnlockDailyCashPage> {
                 SizedBox(
                   width: 36,
                   height: 36,
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: _ninFilled && !_verifying
-                          ? () => _openVerifyNin(context)
-                          : null,
-                      customBorder: const CircleBorder(),
-                      child: Center(
-                        child: _verifying
-                            ? const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    _buttonBlack,
-                                  ),
-                                ),
-                              )
-                            : AnimatedOpacity(
-                                duration: const Duration(milliseconds: 200),
-                                opacity: _ninFilled ? 1.0 : 0.4,
-                                child: SvgPicture.asset(
-                                  Assets.continueArrow,
-                                  width: 30,
-                                  height: 30,
-                                ),
-                              ),
+                  child: AsyncActionButton(
+                    onPressed: () => _openVerifyNin(context),
+                    loadingChild: const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        valueColor: AlwaysStoppedAnimation<Color>(_buttonBlack),
+                      ),
+                    ),
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 200),
+                      opacity: _ninFilled ? 1.0 : 0.4,
+                      child: SvgPicture.asset(
+                        Assets.continueArrow,
+                        width: 30,
+                        height: 30,
                       ),
                     ),
                   ),
@@ -473,6 +455,7 @@ class _UnlockDailyCashPageState extends ConsumerState<UnlockDailyCashPage> {
   }
 
   Future<void> _openVerifyNin(BuildContext context) async {
+    if (!_ninFilled || _verifying) return;
     _ninFocusNode.unfocus();
     final nin = _ninController.text;
     final api = ref.read(transfaApiProvider);
@@ -573,7 +556,6 @@ class _UnlockDailyCashPageState extends ConsumerState<UnlockDailyCashPage> {
     if (mounted) context.go(Routes.dailyBread);
   }
 
-  // ── Bottom nav ───────────────────────────────────────────────
   Widget _buildBottomNav(BuildContext context) {
     return SizedBox(
       height: 110,

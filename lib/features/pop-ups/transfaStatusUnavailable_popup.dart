@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../core/constants/assets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import '../../features/bottom_sheets/singleAccountSheet.dart';
 
 // ============================================================
 // TRANSFA STATUS UNAVAILABLE POPUP (slides from top)
@@ -29,10 +30,12 @@ class TransfaStatusUnavailablePopup extends StatefulWidget {
   });
 
   @override
-  State<TransfaStatusUnavailablePopup> createState() => _TransfaStatusUnavailablePopupState();
+  State<TransfaStatusUnavailablePopup> createState() =>
+      _TransfaStatusUnavailablePopupState();
 }
 
-class _TransfaStatusUnavailablePopupState extends State<TransfaStatusUnavailablePopup>
+class _TransfaStatusUnavailablePopupState
+    extends State<TransfaStatusUnavailablePopup>
     with TickerProviderStateMixin {
   late AnimationController _slideController;
   late Animation<Offset> _slideAnimation;
@@ -79,7 +82,7 @@ class _TransfaStatusUnavailablePopupState extends State<TransfaStatusUnavailable
               onTap: () {},
               child: Container(
                 width: 378,
-                height: 700,
+                height: 730,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(45),
                   boxShadow: [
@@ -140,8 +143,12 @@ class _TransfaStatusUnavailablePopupState extends State<TransfaStatusUnavailable
                                         width: 40,
                                         height: 40,
                                         decoration: BoxDecoration(
-                                          color: const Color(0x1AFCFCFB), // 10% white
-                                          borderRadius: BorderRadius.circular(35),
+                                          color: const Color(
+                                            0x1AFCFCFB,
+                                          ), // 10% white
+                                          borderRadius: BorderRadius.circular(
+                                            35,
+                                          ),
                                         ),
                                         child: const Center(
                                           child: Icon(
@@ -166,11 +173,13 @@ class _TransfaStatusUnavailablePopupState extends State<TransfaStatusUnavailable
                                 child: Column(
                                   children: [
                                     // Avatar with YELLOW WAY gradient
-                                    _UnavailableBusinessAvatar(image: widget.image!),
+                                    _UnavailableBusinessAvatar(
+                                      image: widget.image!,
+                                    ),
                                     const SizedBox(height: 10),
                                     // Business Name
                                     Text(
-                                      widget.accountName,
+                                      widget.accountName.toTitleCase(),
                                       style: const TextStyle(
                                         fontFamily: 'Arial Rounded MT Bold',
                                         fontWeight: FontWeight.w600,
@@ -257,7 +266,10 @@ class _TransfaStatusUnavailablePopupState extends State<TransfaStatusUnavailable
                               // Status Summary with Transfa Button
                               Container(
                                 width: double.infinity,
-                                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 10,
+                                ),
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(30),
                                 ),
@@ -286,20 +298,27 @@ class _TransfaStatusUnavailablePopupState extends State<TransfaStatusUnavailable
                                       child: Container(
                                         width: double.infinity,
                                         height: 58,
-                                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 16,
+                                          vertical: 16,
+                                        ),
                                         decoration: BoxDecoration(
                                           color: Colors.black,
-                                          borderRadius: BorderRadius.circular(35),
+                                          borderRadius: BorderRadius.circular(
+                                            35,
+                                          ),
                                         ),
                                         child: Row(
-                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
                                           children: [
                                             const _UnavailableTransfaAirIcon(),
                                             const SizedBox(width: 6),
                                             const Text(
                                               'Transfa',
                                               style: TextStyle(
-                                                fontFamily: 'Arial Rounded MT Bold',
+                                                fontFamily:
+                                                    'Arial Rounded MT Bold',
                                                 fontWeight: FontWeight.w400,
                                                 fontSize: 16,
                                                 height: 1.2,
@@ -351,20 +370,16 @@ class _UnavailableBusinessAvatar extends StatelessWidget {
       clipBehavior: Clip.hardEdge,
       child: image.isEmpty
           ? SvgPicture.asset(
-              Assets.contacts,
+              Assets.AccountName,
               width: 110,
               height: 110,
               fit: BoxFit.contain,
             )
-          : Image.asset(
-              image,
-              width: 110,
-              height: 110,
-              fit: BoxFit.cover,
-            ),
+          : Image.asset(image, width: 110, height: 110, fit: BoxFit.cover),
     );
   }
 }
+
 class _StatusTransfaIcon extends StatelessWidget {
   const _StatusTransfaIcon();
 

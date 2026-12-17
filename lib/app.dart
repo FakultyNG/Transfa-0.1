@@ -2,9 +2,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/router/app_router.dart';
+import 'core/router/route_persistence.dart';
 import 'core/router/routes.dart';
 import 'core/router/notification_navigation.dart';
 import 'core/security/app_lock_state.dart';
@@ -12,9 +14,6 @@ import 'core/theme/app_theme.dart';
 import 'data/models/user.dart';
 import 'data/notifications/push_notification_service.dart';
 import 'data/repositories/repositories.dart';
-
-import 'package:flutter/services.dart';
-
 import 'shared/widgets/connectivity_observer.dart';
 
 class TransfaApp extends ConsumerStatefulWidget {
@@ -27,14 +26,23 @@ class TransfaApp extends ConsumerStatefulWidget {
 class _TransfaAppState extends ConsumerState<TransfaApp>
     with WidgetsBindingObserver {
   ProviderSubscription<AppUser?>? _userSubscription;
+  RoutePersistence? _routePersistence;
   bool _lockOnResume = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+
+    // Start persisting the current route so a cold start or resume can
+    // restore the user back to where they were.
+    final router = ref.read(goRouterProvider);
+    _routePersistence = RoutePersistence(router, ref.read(sessionStoreProvider))
+      ..attach();
+
     final push = ref.read(pushNotificationServiceProvider);
     unawaited(push.initialize(onOpen: _handleNotificationOpen));
+
     _userSubscription = ref.listenManual<AppUser?>(currentUserProvider, (
       previous,
       user,
@@ -68,11 +76,16 @@ class _TransfaAppState extends ConsumerState<TransfaApp>
     _lockOnResume = false;
     final user = ref.read(currentUserProvider);
     if (user == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final router = ref.read(goRouterProvider);
       final path = router.routerDelegate.currentConfiguration.uri.path;
       if (path == Routes.unlockPasscode || path.startsWith('/unlock/')) return;
+
+      if (!path.startsWith('/unlock/') && path != '/') {
+        ref.read(pendingAuthenticatedRouteProvider.notifier).state = path;
+      }
+
       router.go(Routes.unlockPasscode, extra: user.phone);
     });
   }
@@ -94,6 +107,7 @@ class _TransfaAppState extends ConsumerState<TransfaApp>
 
   @override
   void dispose() {
+    _routePersistence?.detach();
     WidgetsBinding.instance.removeObserver(this);
     _userSubscription?.close();
     super.dispose();
@@ -109,7 +123,6 @@ class _TransfaAppState extends ConsumerState<TransfaApp>
       routerConfig: router,
       debugShowCheckedModeBanner: false,
       builder: (context, child) {
-        // ConnectivityObserver for checking when internet connection drops
         SystemChrome.setPreferredOrientations([
           DeviceOrientation.portraitUp,
           DeviceOrientation.portraitDown,

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
+import 'package:transfa/shared/widgets/async_action_button.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/error_messages.dart';
@@ -26,8 +27,6 @@ import '../../../shared/widgets/wallpaper_scaffold.dart';
 import '../../../shared/widgets/transfa_logo.dart';
 import 'create_pin_screen.dart';
 
-/// Shared lockscreen scaffold for the passcode unlock surfaces. The
-/// content above the keypad and the bottom action row are customisable.
 class _LockscreenShell extends StatelessWidget {
   final Widget header;
   final int length;
@@ -36,6 +35,7 @@ class _LockscreenShell extends StatelessWidget {
   final VoidCallback onBack;
   final Widget? leftButton;
   final Widget? rightButton;
+  final bool busy;
 
   const _LockscreenShell({
     required this.header,
@@ -45,6 +45,7 @@ class _LockscreenShell extends StatelessWidget {
     required this.onBack,
     this.leftButton,
     this.rightButton,
+    this.busy = false,
   });
 
   @override
@@ -57,10 +58,34 @@ class _LockscreenShell extends StatelessWidget {
           children: [
             header,
             const SizedBox(height: 26),
-            _Dots(length: length, filled: filled),
-
+            if (busy)
+              const SizedBox(
+                height: 16,
+                child: Center(
+                  child: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                    ),
+                  ),
+                ),
+              )
+            else
+              _Dots(length: length, filled: filled),
             const SizedBox(height: 22),
-            _Keypad(onTap: onKey, onBack: onBack, showBack: filled > 0),
+            Opacity(
+              opacity: busy ? 0.4 : 1.0,
+              child: IgnorePointer(
+                ignoring: busy,
+                child: _Keypad(
+                  onTap: onKey,
+                  onBack: onBack,
+                  showBack: filled > 0,
+                ),
+              ),
+            ),
             const Spacer(),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -188,7 +213,6 @@ class _PillTextButton extends StatelessWidget {
   }
 }
 
-/// Red-gradient Cancel pill used on the Pay-with-Passcode screen.
 class _RedCancelPill extends StatelessWidget {
   final VoidCallback onTap;
   const _RedCancelPill({required this.onTap});
@@ -230,7 +254,6 @@ class _RedCancelPill extends StatelessWidget {
   }
 }
 
-/// "Unlock with Your Transfa Passcode" — main unlock lockscreen.
 class UnlockPasscodeScreen extends ConsumerStatefulWidget {
   const UnlockPasscodeScreen({super.key, this.phoneNumber});
 
@@ -269,8 +292,9 @@ class _UnlockPasscodeScreenState extends ConsumerState<UnlockPasscodeScreen> {
       } catch (error) {
         if (!mounted) return;
         setState(() => _code = '');
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
       } finally {
         if (mounted) setState(() => _loading = false);
       }
@@ -278,6 +302,7 @@ class _UnlockPasscodeScreenState extends ConsumerState<UnlockPasscodeScreen> {
   }
 
   void _back() {
+    if (_loading) return;
     setState(() {
       if (_code.isNotEmpty) _code = _code.substring(0, _code.length - 1);
     });
@@ -296,7 +321,7 @@ class _UnlockPasscodeScreenState extends ConsumerState<UnlockPasscodeScreen> {
           ),
           const SizedBox(height: 14),
           Text(
-            'Unlock with Your\nTransfa Passcode',
+            _loading ? 'Unlocking…' : 'Unlock with Your\nTransfa Passcode',
             textAlign: TextAlign.center,
             style: AppTypography.heading.copyWith(
               color: Colors.white,
@@ -310,6 +335,7 @@ class _UnlockPasscodeScreenState extends ConsumerState<UnlockPasscodeScreen> {
       filled: _code.length,
       onKey: _tap,
       onBack: _back,
+      busy: _loading,
       leftButton: _PillTextButton(
         label: 'Cancel',
         onTap: () =>
@@ -323,7 +349,6 @@ class _UnlockPasscodeScreenState extends ConsumerState<UnlockPasscodeScreen> {
   }
 }
 
-/// Variant with a frosted pill at top: "Security lockout after 1 try".
 class SecurityLockoutScreen extends StatefulWidget {
   const SecurityLockoutScreen({super.key});
 
@@ -403,8 +428,6 @@ class _SecurityLockoutState extends State<SecurityLockoutScreen> {
   }
 }
 
-/// "Enter Your Transfa Passcode to Pay" — payment confirmation lockscreen
-/// with a Face ID button in place of the left empty slot.
 class PayPasscodeScreen extends StatefulWidget {
   const PayPasscodeScreen({super.key});
 
@@ -459,10 +482,8 @@ class _PayPasscodeScreenState extends State<PayPasscodeScreen> {
             const SizedBox(height: 26),
             _Dots(length: 5, filled: _code.length),
             const SizedBox(height: 22),
-            // Custom keypad row with Face ID in bottom-left.
             _PayKeypad(onTap: _tap, onBack: _back, showBack: _code.isNotEmpty),
             const Spacer(),
-
             Align(
               alignment: Alignment.centerLeft,
               child: _RedCancelPill(onTap: () => context.pop()),
@@ -546,10 +567,6 @@ class _PayKeypad extends StatelessWidget {
     );
   }
 }
-
-// ---------------------------------------------------------------------------
-// Face Shot unlock — dotted circle + house emoji + Continue with Transfa.
-// ---------------------------------------------------------------------------
 
 class FaceShotUnlockScreen extends ConsumerStatefulWidget {
   const FaceShotUnlockScreen({super.key, this.phoneNumber});
@@ -885,10 +902,6 @@ class _DottedRingPainter extends CustomPainter {
       old.progress != progress;
 }
 
-// ---------------------------------------------------------------------------
-// Welcome Home — Unlock with phone modal.
-// ---------------------------------------------------------------------------
-
 class WelcomeHomePhoneScreen extends StatefulWidget {
   const WelcomeHomePhoneScreen({super.key, this.initialPhone});
 
@@ -959,7 +972,6 @@ class _WelcomeHomePhoneScreenState extends State<WelcomeHomePhoneScreen> {
                   ),
                 ),
               ),
-
               const SizedBox(height: 22),
               _GlassWrapper(
                 child: Column(
@@ -1034,7 +1046,7 @@ class _WelcomeHomePhoneScreenState extends State<WelcomeHomePhoneScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 8), // Small bottom padding
+              const SizedBox(height: 8),
             ],
           ),
         ),
@@ -1081,12 +1093,9 @@ class _PhoneField extends StatelessWidget {
   String _formatPhoneNumber(String value) {
     final digits = value.replaceAll(RegExp(r'\s'), '');
     if (digits.isEmpty) return '';
-
     final buffer = StringBuffer();
     for (int i = 0; i < digits.length && i < 11; i++) {
-      if (i == 4 || i == 8) {
-        buffer.write(' ');
-      }
+      if (i == 4 || i == 8) buffer.write(' ');
       buffer.write(digits[i]);
     }
     return buffer.toString();
@@ -1113,7 +1122,6 @@ class _PhoneField extends StatelessWidget {
           Container(
             width: 30,
             height: 30,
-
             alignment: Alignment.center,
             child: SvgPicture.asset(Assets.phoneRound, width: 30, height: 30),
           ),
@@ -1258,10 +1266,6 @@ class _BottomSquare extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Forgot Passcode modal — phone re-entry to receive a new passcode.
-// ---------------------------------------------------------------------------
-
 class ForgotPasscodeScreen extends ConsumerStatefulWidget {
   const ForgotPasscodeScreen({super.key});
 
@@ -1283,12 +1287,9 @@ class _ForgotPasscodeScreenState extends ConsumerState<ForgotPasscodeScreen> {
   String _formatPhoneNumber(String value) {
     final digits = value.replaceAll(RegExp(r'\s'), '');
     if (digits.isEmpty) return '';
-
     final buffer = StringBuffer();
     for (int i = 0; i < digits.length && i < 11; i++) {
-      if (i == 4 || i == 8) {
-        buffer.write(' ');
-      }
+      if (i == 4 || i == 8) buffer.write(' ');
       buffer.write(digits[i]);
     }
     return buffer.toString();
@@ -1312,8 +1313,9 @@ class _ForgotPasscodeScreenState extends ConsumerState<ForgotPasscodeScreen> {
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -1398,7 +1400,6 @@ class _ForgotPasscodeScreenState extends ConsumerState<ForgotPasscodeScreen> {
                         Container(
                           width: 25,
                           height: 25,
-
                           alignment: Alignment.center,
                           child: SvgPicture.asset(
                             Assets.phoneRound,
@@ -1494,7 +1495,7 @@ class _ForgotPasscodeScreenState extends ConsumerState<ForgotPasscodeScreen> {
                         child: Opacity(
                           opacity: canContinue ? 1 : 0.45,
                           child: GestureDetector(
-                            onTap: canContinue ? _continue : null,
+                            onTap: canContinue && !_loading ? _continue : null,
                             child: Container(
                               height: 56,
                               decoration: BoxDecoration(
@@ -1539,11 +1540,6 @@ class _ForgotPasscodeScreenState extends ConsumerState<ForgotPasscodeScreen> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Recovery Startkey — same flow as Verify Startkey but with the red lock
-// glyph in the header card (used during the Forgot Passcode recovery).
-// ---------------------------------------------------------------------------
-
 class RecoveryStartkeyArgs {
   const RecoveryStartkeyArgs({
     required this.phoneNumber,
@@ -1570,6 +1566,7 @@ class _RecoveryStartkeyScreenState
   final _focus = FocusNode();
   late String _otpReference = widget.args.otpReference;
   bool _loading = false;
+  bool _isVerifying = false;
 
   @override
   void dispose() {
@@ -1579,8 +1576,11 @@ class _RecoveryStartkeyScreenState
   }
 
   Future<void> _verify() async {
-    if (_loading || _otp.text.length != 6) return;
-    setState(() => _loading = true);
+    if (_loading || _isVerifying || _otp.text.length != 6) return;
+    setState(() {
+      _loading = true;
+      _isVerifying = true;
+    });
     try {
       final resetToken = await ref
           .read(authRepositoryProvider)
@@ -1600,10 +1600,16 @@ class _RecoveryStartkeyScreenState
     } catch (error) {
       if (!mounted) return;
       _otp.clear();
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _isVerifying = false;
+        });
+      }
     }
   }
 
@@ -1624,8 +1630,9 @@ class _RecoveryStartkeyScreenState
       }
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -1668,71 +1675,88 @@ class _RecoveryStartkeyScreenState
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        'Enter the Startkey here',
+                        _isVerifying
+                            ? 'Verifying your Startkey…'
+                            : 'Enter the Startkey here',
                         style: AppTypography.subheading.copyWith(fontSize: 17),
                       ),
-                      SizedBox(width: 10),
-                      AnimatedDottedLoader(),
+                      const SizedBox(width: 10),
+                      const SizedBox(
+                        width: 26,
+                        height: 26,
+                        child: AnimatedDottedLoader(),
+                      ),
                     ],
                   ),
-
                   const SizedBox(height: 42),
-                  Opacity(
-                    opacity: 0.01,
-                    child: SizedBox(
-                      width: double.infinity,
+                  if (_isVerifying)
+                    const SizedBox(
                       height: 48,
-                      child: TextField(
-                        controller: _otp,
-                        focusNode: _focus,
-                        autofocus: true,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                          LengthLimitingTextInputFormatter(6),
-                        ],
-                        onChanged: (value) {
-                          setState(() {});
-                          if (value.length == 6) _verify();
-                        },
+                      child: Center(
+                        child: SizedBox(
+                          width: 26,
+                          height: 26,
+                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                        ),
+                      ),
+                    )
+                  else ...[
+                    Opacity(
+                      opacity: 0.01,
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: TextField(
+                          controller: _otp,
+                          focusNode: _focus,
+                          autofocus: true,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(6),
+                          ],
+                          onChanged: (value) {
+                            setState(() {});
+                            if (value.length == 6) _verify();
+                          },
+                        ),
                       ),
                     ),
-                  ),
-                  GestureDetector(
-                    onTap: _focus.requestFocus,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: List.generate(6, (index) {
-                          final value = index < _otp.text.length
-                              ? _otp.text[index]
-                              : '';
-                          return SizedBox(
-                            width: 34,
-                            child: Column(
-                              children: [
-                                Text(
-                                  value,
-                                  style: AppTypography.heading.copyWith(
-                                    fontSize: 24,
+                    GestureDetector(
+                      onTap: _focus.requestFocus,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: List.generate(6, (index) {
+                            final value = index < _otp.text.length
+                                ? _otp.text[index]
+                                : '';
+                            return SizedBox(
+                              width: 34,
+                              child: Column(
+                                children: [
+                                  Text(
+                                    value,
+                                    style: AppTypography.heading.copyWith(
+                                      fontSize: 24,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 6),
-                                Container(
-                                  width: 30,
-                                  height: 3,
-                                  color: Colors.black,
-                                ),
-                              ],
-                            ),
-                          );
-                        }),
+                                  const SizedBox(height: 6),
+                                  Container(
+                                    width: 30,
+                                    height: 3,
+                                    color: Colors.black,
+                                  ),
+                                ],
+                              ),
+                            );
+                          }),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                   const SizedBox(height: 28),
-                  if (_loading) const LinearProgressIndicator(),
                 ],
               ),
             ),
@@ -1748,63 +1772,69 @@ class _RecoveryStartkeyScreenState
                       style: AppTypography.subheading.copyWith(fontSize: 16),
                     ),
                     const SizedBox(height: 14),
-                    _ActionRow(
-                      icon: SvgPicture.asset(
-                        Assets.memoReady,
-                        width: 20,
-                        height: 20,
+                    AsyncActionButton(
+                      onPressed: _resend,
+                      loadingChild: const SizedBox(
+                        height: 24,
+                        child: Center(
+                          child: SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.5,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                Color(0xFFF41E42),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                      label: 'Send New Startkey',
-                      onTap: _resend,
+                      child: Row(
+                        children: [
+                          SvgPicture.asset(
+                            Assets.memoReady,
+                            width: 20,
+                            height: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Send New Startkey',
+                            style: AppTypography.subheading.copyWith(
+                              color: const Color(0xFFF41E42),
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 10),
-                    _ActionRow(
-                      icon: SvgPicture.asset(
-                        Assets.checks,
-                        width: 20,
-                        height: 20,
-                      ),
-                      label: 'Cancel',
+                    InkWell(
                       onTap: () => context.pop(),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          children: [
+                            SvgPicture.asset(
+                              Assets.checks,
+                              width: 20,
+                              height: 20,
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              'Cancel',
+                              style: AppTypography.subheading.copyWith(
+                                color: const Color(0xFFF41E42),
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionRow extends StatelessWidget {
-  final SvgPicture icon;
-  final String label;
-  final VoidCallback onTap;
-  const _ActionRow({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          children: [
-            icon,
-
-            const SizedBox(width: 10),
-            Text(
-              label,
-              style: AppTypography.subheading.copyWith(
-                color: const Color(0xFFF41E42),
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
               ),
             ),
           ],

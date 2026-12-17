@@ -11,10 +11,10 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/error_messages.dart';
 import '../../../data/models/support.dart';
 import '../../../data/repositories/repositories.dart';
+import '../../../shared/widgets/async_action_button.dart';
 import '../../../shared/widgets/homeFab.dart';
 import 'memo_chat_screen.dart';
 
-/// Original Transfa support chat UI backed by the live support API.
 class SupportChatScreen extends ConsumerStatefulWidget {
   final String? initialMessage;
 
@@ -54,9 +54,7 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
       await ref.read(notificationRepositoryProvider).markAllSupportRead();
       ref.invalidate(unreadSupportCountProvider);
       ref.invalidate(notificationsProvider);
-    } catch (_) {
-      // Chat remains usable if notification acknowledgement is unavailable.
-    }
+    } catch (_) {}
   }
 
   Future<void> _loadConversation({bool silent = false}) async {
@@ -161,7 +159,14 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   HomeFab(onTap: () => context.go(Routes.dashboard)),
-                  ChatSendFab(onTap: canSend ? _send : () {}, active: canSend),
+                  AsyncActionButton(
+                    onPressed: canSend ? _send : () async {},
+                    loadingChild: const _ChatSendSpinner(),
+                    child: ChatSendFab(
+                      onTap: () {}, // AsyncActionButton handles the tap
+                      active: canSend,
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -212,6 +217,33 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Small spinner shown inside the send FAB while `_send` is running.
+/// Matches the FAB's circular footprint so the button doesn't resize.
+class _ChatSendSpinner extends StatelessWidget {
+  const _ChatSendSpinner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: 0.35),
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: const SizedBox(
+        width: 22,
+        height: 22,
+        child: CircularProgressIndicator(
+          strokeWidth: 2.5,
+          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+        ),
       ),
     );
   }

@@ -12,8 +12,6 @@ import '../../../data/repositories/repositories.dart';
 import '../../../shared/widgets/keypad_button.dart';
 import '../../../shared/widgets/wallpaper_scaffold.dart';
 
-/// iOS lockscreen-style passcode entry. Two steps: create, then confirm.
-/// 5-digit passcode (matches the 5 dot indicators in the design).
 class CreatePinRecoveryArgs {
   const CreatePinRecoveryArgs({
     required this.phoneNumber,
@@ -42,7 +40,6 @@ class _CreatePinScreenState extends ConsumerState<CreatePinScreen> {
 
   void _tap(String v) async {
     if (_isNavigating) return;
-
     setState(() {
       if (!_confirming) {
         if (_first.length < _length) _first += v;
@@ -54,51 +51,8 @@ class _CreatePinScreenState extends ConsumerState<CreatePinScreen> {
 
     if (_confirming && _confirm.length == _length) {
       if (_first == _confirm) {
-        _isNavigating = true;
-        try {
-          final recovery = widget.recovery;
-          if (recovery != null) {
-            final repository = ref.read(authRepositoryProvider);
-            await repository.completePasscodeReset(
-              resetToken: recovery.resetToken,
-              newPasscode: _first,
-            );
-            await ref.read(sessionStoreProvider).clear();
-            ref.read(currentUserProvider.notifier).state = null;
-            if (!mounted) return;
-            context.go(Routes.welcomeHomePhone, extra: recovery.phoneNumber);
-            return;
-          }
-          final session = ref.read(registrationSessionProvider);
-          if (session?.registrationToken == null) {
-            throw StateError('Registration session expired. Start again.');
-          }
-          final user = await ref
-              .read(authRepositoryProvider)
-              .completeRegistration(
-                registrationToken: session!.registrationToken!,
-                passcode: _first,
-              );
-          await ref.read(sessionStoreProvider).markOnboardingCompleted();
-          ref.read(currentUserProvider.notifier).state = user;
-          ref.read(appUnlockedProvider.notifier).state = true;
-          ref.read(registrationSessionProvider.notifier).state = null;
-          if (!mounted) return;
-          context.go(Routes.welcome);
-        } catch (error) {
-          if (!mounted) return;
-          setState(() {
-            _isNavigating = false;
-            _first = '';
-            _confirm = '';
-            _confirming = false;
-          });
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
-        }
+        await _submit();
       } else {
-        // mismatch — reset both, stay on create step
         setState(() {
           _first = '';
           _confirm = '';
@@ -113,6 +67,52 @@ class _CreatePinScreenState extends ConsumerState<CreatePinScreen> {
           );
         }
       }
+    }
+  }
+
+  Future<void> _submit() async {
+    setState(() => _isNavigating = true);
+    try {
+      final recovery = widget.recovery;
+      if (recovery != null) {
+        final repository = ref.read(authRepositoryProvider);
+        await repository.completePasscodeReset(
+          resetToken: recovery.resetToken,
+          newPasscode: _first,
+        );
+        await ref.read(sessionStoreProvider).clear();
+        ref.read(currentUserProvider.notifier).state = null;
+        if (!mounted) return;
+        context.go(Routes.welcomeHomePhone, extra: recovery.phoneNumber);
+        return;
+      }
+      final session = ref.read(registrationSessionProvider);
+      if (session?.registrationToken == null) {
+        throw StateError('Registration session expired. Start again.');
+      }
+      final user = await ref
+          .read(authRepositoryProvider)
+          .completeRegistration(
+            registrationToken: session!.registrationToken!,
+            passcode: _first,
+          );
+      await ref.read(sessionStoreProvider).markOnboardingCompleted();
+      ref.read(currentUserProvider.notifier).state = user;
+      ref.read(appUnlockedProvider.notifier).state = true;
+      ref.read(registrationSessionProvider.notifier).state = null;
+      if (!mounted) return;
+      context.go(Routes.welcome);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isNavigating = false;
+        _first = '';
+        _confirm = '';
+        _confirming = false;
+      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
     }
   }
 
@@ -146,7 +146,9 @@ class _CreatePinScreenState extends ConsumerState<CreatePinScreen> {
             ),
             const SizedBox(height: 12),
             Text(
-              _confirming
+              _isNavigating
+                  ? 'Creating your account…'
+                  : _confirming
                   ? 'Confirm Your Transfa\nPasscode to Continue'
                   : 'Create Your Transfa\nPasscode to Continue',
               textAlign: TextAlign.center,
@@ -157,12 +159,28 @@ class _CreatePinScreenState extends ConsumerState<CreatePinScreen> {
               ),
             ),
             const SizedBox(height: 26),
-            _Dots(length: _length, filled: filled),
+            if (_isNavigating)
+              const SizedBox(
+                height: 16,
+                child: Center(
+                  child: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                    ),
+                  ),
+                ),
+              )
+            else
+              _Dots(length: _length, filled: filled),
             const SizedBox(height: 50),
             _Keypad(
               onTap: _tap,
               onBack: _back,
               showBack: filled > 0 || _confirming,
+              disabled: _isNavigating,
             ),
             const Spacer(),
           ],
@@ -203,44 +221,52 @@ class _Keypad extends StatelessWidget {
   final void Function(String) onTap;
   final VoidCallback onBack;
   final bool showBack;
+  final bool disabled;
   const _Keypad({
     required this.onTap,
     required this.onBack,
     required this.showBack,
+    this.disabled = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _Row(['1', '2', '3'], onTap: onTap),
-        const SizedBox(height: 16),
-        _Row(['4', '5', '6'], onTap: onTap),
-        const SizedBox(height: 16),
-        _Row(['7', '8', '9'], onTap: onTap),
-        const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
+    return Opacity(
+      opacity: disabled ? 0.4 : 1.0,
+      child: IgnorePointer(
+        ignoring: disabled,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const SizedBox(width: 78),
-            KeypadButton(digit: '0', onTap: () => onTap('0')),
-            SizedBox(
-              width: 78,
-              child: showBack
-                  ? IconButton(
-                      onPressed: onBack,
-                      icon: const Icon(
-                        Icons.backspace_outlined,
-                        color: Colors.white,
-                        size: 26,
-                      ),
-                    )
-                  : const SizedBox.shrink(),
+            _Row(['1', '2', '3'], onTap: onTap),
+            const SizedBox(height: 16),
+            _Row(['4', '5', '6'], onTap: onTap),
+            const SizedBox(height: 16),
+            _Row(['7', '8', '9'], onTap: onTap),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                const SizedBox(width: 78),
+                KeypadButton(digit: '0', onTap: () => onTap('0')),
+                SizedBox(
+                  width: 78,
+                  child: showBack
+                      ? IconButton(
+                          onPressed: onBack,
+                          icon: const Icon(
+                            Icons.backspace_outlined,
+                            color: Colors.white,
+                            size: 26,
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
             ),
           ],
         ),
-      ],
+      ),
     );
   }
 }

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:transfa/features/pop-ups/transfaAccountFound_popup.dart';
+import 'package:transfa/shared/widgets/async_action_button.dart';
 
 import '../../core/constants/assets.dart';
 import '../../core/router/routes.dart';
@@ -48,17 +49,6 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
   Timer? _autoScanTimer;
   bool _scanInFlight = false;
 
-  void _reopenCashDrop() {
-    // Navigate back to the CashDrop overlay and put it in "pay" mode so the
-    // camera opens immediately.
-    showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      barrierColor: Colors.transparent,
-      builder: (_) => const CashDropScreen(),
-    );
-  }
-
   @override
   void dispose() {
     _autoScanTimer?.cancel();
@@ -82,8 +72,6 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
       );
       final controller = CameraController(
         selected.isNotEmpty ? selected.first : cameras.first,
-        // Medium is sufficient for the centered face fingerprint and makes
-        // automatic captures complete quickly on lower-end devices.
         ResolutionPreset.medium,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.jpeg,
@@ -215,7 +203,6 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
             _message('Scan failed — nothing to save.');
             return;
           }
-          // TODO: persist contact
           _message('${match.displayName} saved to Transfa.');
         },
         onTransfaCashDrop: () {
@@ -232,7 +219,6 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
         },
         onTryAgain: () {
           if (!mounted) return;
-          // Re-open the CashDrop sheet in pay mode.
           showDialog<void>(
             context: context,
             barrierDismissible: true,

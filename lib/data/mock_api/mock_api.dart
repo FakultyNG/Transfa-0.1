@@ -905,10 +905,6 @@ class MockApi implements TransfaApi {
   );
 
   @override
-  Future<DailyBreadUnreadCounts> getDailyBreadUnreadCounts() async =>
-      const DailyBreadUnreadCounts();
-
-  @override
   Future<List<DataPlan>> listDataPlans() async => const [];
 
   @override
@@ -919,6 +915,8 @@ class MockApi implements TransfaApi {
         title: '',
         subtitle: '',
         amount: 0,
+        description: '', // ← add
+        status: 'available',
       );
 
   @override

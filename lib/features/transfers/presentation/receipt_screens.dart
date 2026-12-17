@@ -16,15 +16,18 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/transaction.dart';
-import '../../../shared/widgets/glass_card.dart';
-import '../../../shared/widgets/transfa_logo.dart';
+import '../../../data/repositories/repositories.dart';
+import '../../../features/pop-ups/transfaDone_popup.dart';
 import '../../../features/pop-ups/transfaStatusProgress_popup.dart';
 import '../../../features/pop-ups/transfaStatusUnavailable_popup.dart';
 import '../../../features/pop-ups/transfaStatus_popup.dart';
-import '../../../features/pop-ups/transfaDone_popup.dart';
-import '../../../data/repositories/repositories.dart';
+import '../../../shared/widgets/glass_card.dart';
+import '../../../shared/widgets/transfa_logo.dart';
 
-/// Universal-Income style receipt — Magic sends ₦2,000,000.
+// ─────────────────────────────────────────────────────────────
+//  Receipt entry points
+// ─────────────────────────────────────────────────────────────
+
 class ReceiptUniversalArgs {
   const ReceiptUniversalArgs({
     required this.transaction,
@@ -74,12 +77,11 @@ class _ReceiptUniversalScreenState
           : (tx.memo?.isNotEmpty == true ? tx.memo! : 'Transfer completed'),
       recipientName: widget.args?.recipientName ?? 'Magic',
       recipientAsset: Assets.magic,
+      createdAt: tx?.createdAt,
     );
   }
 }
 
-/// Naira Received share card — Janelle sends ₦250,000 in. Same layout as
-/// the Universal receipt; only the amount, subtitle, and recipient change.
 class ReceiptUniversalReceivedScreen extends ConsumerWidget {
   const ReceiptUniversalReceivedScreen({super.key});
 
@@ -94,8 +96,6 @@ class ReceiptUniversalReceivedScreen extends ConsumerWidget {
   }
 }
 
-/// Processing share card — ₦250,000 pending; amount renders in brand
-/// orange to signal the funds are waiting.
 class ReceiptUniversalProcessingScreen extends ConsumerWidget {
   const ReceiptUniversalProcessingScreen({super.key});
 
@@ -111,16 +111,14 @@ class ReceiptUniversalProcessingScreen extends ConsumerWidget {
   }
 }
 
-/// Shared "Save to Photos" receipt scaffold. Driven by parameters so the
-/// sent / received / processing variants can swap amount, amount color,
-/// subtitle, and recipient pill without duplicating the glass card,
-/// Time/Day stripe, promo footer, or bottom action bar.
+/// Shared "Save to Photos" receipt scaffold.
 class _UniversalReceiptPage extends StatelessWidget {
   final String amount;
   final Color amountColor;
   final String subtitle;
   final String recipientName;
   final String recipientAsset;
+  final DateTime? createdAt;
 
   const _UniversalReceiptPage({
     required this.amount,
@@ -128,6 +126,7 @@ class _UniversalReceiptPage extends StatelessWidget {
     required this.subtitle,
     required this.recipientName,
     required this.recipientAsset,
+    this.createdAt,
   });
 
   @override
@@ -197,19 +196,27 @@ class _UniversalReceiptPage extends StatelessWidget {
                           ),
                           child: Column(
                             children: [
-                              _MetaRow(
+                              _DetailRow(
                                 icon: _PinkClockIcon(),
                                 label: 'Time',
-                                value: '11:44:09 AM',
+                                value: createdAt == null
+                                    ? '—'
+                                    : DateFormat(
+                                        'h:mm:ss a',
+                                      ).format(createdAt!.toLocal()),
                               ),
                               const Divider(
                                 color: Color(0xFFEEEEEE),
                                 height: 1,
                               ),
-                              _MetaRow(
-                                icon: const _DayBadge(),
+                              _DetailRow(
+                                icon: _DayBadge(createdAt: createdAt),
                                 label: 'Day',
-                                value: 'Sunday, March 10',
+                                value: createdAt == null
+                                    ? '—'
+                                    : DateFormat(
+                                        'EEEE, MMMM d',
+                                      ).format(createdAt!.toLocal()),
                               ),
                               const Divider(
                                 color: Color(0xFFEEEEEE),
@@ -317,12 +324,11 @@ class ReceiptStatusScreen extends ConsumerWidget {
       ),
       bankName: 'GTBank',
       accountNumber: '0123456789',
+      createdAt: shareTransaction.createdAt,
     );
   }
 }
 
-/// Unable-to-Send variant — payment failed; no Share, support is the
-/// blue mini-tile, status is the orange "Unable to Send" badge.
 class ReceiptUnableScreen extends ConsumerWidget {
   const ReceiptUnableScreen({super.key});
 
@@ -347,10 +353,6 @@ class ReceiptUnableScreen extends ConsumerWidget {
   }
 }
 
-/// In-Review variant — incoming Naira is held pending KYC. The Status
-/// summary is replaced by a Support Memo card with a countdown timer and
-/// two action pills (Add BVN / Add Address) that move the user along the
-/// flow. Amount renders in orange to flag the pending state.
 class ReceiptInReviewScreen extends ConsumerStatefulWidget {
   const ReceiptInReviewScreen({super.key, this.transaction});
   final AppTransaction? transaction;
@@ -362,6 +364,7 @@ class ReceiptInReviewScreen extends ConsumerStatefulWidget {
 
 class _ReceiptInReviewScreenState extends ConsumerState<ReceiptInReviewScreen> {
   Timer? _timer;
+
   @override
   void initState() {
     super.initState();
@@ -382,7 +385,10 @@ class _ReceiptInReviewScreenState extends ConsumerState<ReceiptInReviewScreen> {
         DateTime.now().add(const Duration(hours: 24));
     final left = end.difference(DateTime.now());
     final seconds = left.isNegative ? 0 : left.inSeconds;
-    return '${(seconds ~/ 3600).toString().padLeft(2, '0')}:${((seconds % 3600) ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+    final h = (seconds ~/ 3600).toString().padLeft(2, '0');
+    final m = ((seconds % 3600) ~/ 60).toString().padLeft(2, '0');
+    final s = (seconds % 60).toString().padLeft(2, '0');
+    return '$h:$m:$s';
   }
 
   @override
@@ -393,7 +399,10 @@ class _ReceiptInReviewScreenState extends ConsumerState<ReceiptInReviewScreen> {
         : 'Bank transfer';
     final isPrime = tx?.requiredTier?.toLowerCase() == 'prime';
     final details =
-        'Amount: ${AppFormat.ngn(tx?.amount ?? 250000)}; Sender: ${tx?.counterpartyName ?? 'Janelle Hickinson'}; Reference: ${tx?.reference ?? tx?.id ?? 'pending'}; Message: $memo';
+        'Amount: ${AppFormat.ngn(tx?.amount ?? 250000)}; '
+        'Sender: ${tx?.counterpartyName ?? 'Janelle Hickinson'}; '
+        'Reference: ${tx?.reference ?? tx?.id ?? 'pending'}; '
+        'Message: $memo';
     return _ReceiptPage(
       amount: AppFormat.ngn(tx?.amount ?? 250000),
       amountColor: const Color(0xFFFF9F0A),
@@ -422,7 +431,8 @@ class _ReceiptInReviewScreenState extends ConsumerState<ReceiptInReviewScreen> {
       supportMemo: _SupportMemoData(
         title: 'Support Memo',
         timer: countdown,
-        body: 'This amount is beyond your money limits, add your NIN or use the get support button to complete this transaction and raise your money limits.',
+        body:
+            'This amount is beyond your money limits, add your NIN or use the get support button to complete this transaction and raise your money limits.',
         actions: [
           _ReceiptAction(
             label: isPrime ? 'NIN verified' : 'Add NIN',
@@ -446,7 +456,6 @@ class _ReceiptInReviewScreenState extends ConsumerState<ReceiptInReviewScreen> {
   }
 }
 
-/// Received variant — Janelle sends ₦250,000 in; processing pending.
 class ReceiptReceivedScreen extends ConsumerWidget {
   const ReceiptReceivedScreen({super.key});
 
@@ -472,9 +481,6 @@ class ReceiptReceivedScreen extends ConsumerWidget {
   }
 }
 
-/// Company cashout variant — Uptown Stores pays out ₦5,000. Recipient
-/// renders as a blue business tile, the status summary collapses to just
-/// Status (Done) + Total (no Transaction fee row).
 class ReceiptReceivedCompanyScreen extends ConsumerWidget {
   const ReceiptReceivedCompanyScreen({super.key});
 
@@ -638,9 +644,9 @@ class _TransferReceiptScreenState extends ConsumerState<TransferReceiptScreen> {
   }
 }
 
-// =============================================================
-//  Shared receipt page scaffold + sub-widgets
-// =============================================================
+// ─────────────────────────────────────────────────────────────
+//  Shared receipt page scaffold
+// ─────────────────────────────────────────────────────────────
 
 enum _ReceiptStatus { done, processing, unable }
 
@@ -662,10 +668,6 @@ class _ReceiptRecipient {
   });
 }
 
-/// Composes the full Transfa receipt page: header, amount block, recipient
-/// pill, memo bubble, status summary, edge-to-edge detail stripe, and the
-/// support footer + floating action bar. All variations (sent / received /
-/// unable) are driven by parameters here.
 class _ReceiptPage extends StatelessWidget {
   final String amount;
   final Color amountColor;
@@ -712,6 +714,7 @@ class _ReceiptPage extends StatelessWidget {
         double.tryParse(amount.replaceAll(RegExp(r'[₦$,]'), '')) ?? 0;
     final bank = bankName ?? 'Unknown Bank';
     final account = accountNumber ?? 'N/A';
+    final image = recipient.assetImage ?? '';
 
     switch (status) {
       case _ReceiptStatus.done:
@@ -719,13 +722,13 @@ class _ReceiptPage extends StatelessWidget {
           context: context,
           barrierDismissible: true,
           barrierColor: Colors.black.withValues(alpha: 0.5),
-          builder: (context) => TransfaStatusPopup(
+          builder: (_) => TransfaStatusPopup(
             businessName: recipient.name,
             amount: amountValue,
             description: memo,
             bankName: bank,
             accountNumber: account,
-            image: recipient.assetImage ?? '',
+            image: image,
           ),
         );
         break;
@@ -734,13 +737,13 @@ class _ReceiptPage extends StatelessWidget {
           context: context,
           barrierDismissible: true,
           barrierColor: Colors.black.withValues(alpha: 0.5),
-          builder: (context) => TransfaStatusProgressPopup(
+          builder: (_) => TransfaStatusProgressPopup(
             accountName: recipient.name,
             amount: amountValue,
             description: memo,
             bankName: bank,
             accountNumber: account,
-            image: recipient.assetImage ?? '',
+            image: image,
           ),
         );
         break;
@@ -749,16 +752,57 @@ class _ReceiptPage extends StatelessWidget {
           context: context,
           barrierDismissible: true,
           barrierColor: Colors.black.withValues(alpha: 0.5),
-          builder: (context) => TransfaStatusUnavailablePopup(
+          builder: (_) => TransfaStatusUnavailablePopup(
             accountName: recipient.name,
             amount: amountValue,
             description: memo,
             bankName: bank,
             accountNumber: account,
-            image: recipient.assetImage ?? '',
+            image: image,
           ),
         );
         break;
+    }
+  }
+
+  void _openRecipientPopup(BuildContext context) {
+    if (bankName == 'Transfa') {
+      showDialog(
+        context: context,
+        barrierDismissible: true,
+        barrierColor: Colors.black.withValues(alpha: 0.5),
+        builder: (_) => PersonalBankingPopup(
+          recipientName: recipient.name,
+          recipientImageUrl: recipient.assetImage ?? Assets.magic,
+          accountNumber: accountNumber ?? 'N/A',
+          bankName: bankName ?? 'Unknown Bank',
+          onSaveToTransfa: () {},
+          onTransfaCashDrop: () {},
+        ),
+      );
+    } else if (recipient.businessIcon) {
+      showDialog(
+        context: context,
+        barrierDismissible: true,
+        barrierColor: Colors.black.withValues(alpha: 0.5),
+        builder: (_) => BusinessBankingPopup(
+          businessName: recipient.name,
+          onSaveToTransfa: () {},
+          onTransfaCashDrop: () {},
+        ),
+      );
+    } else {
+      showDialog(
+        context: context,
+        barrierDismissible: true,
+        barrierColor: Colors.black.withValues(alpha: 0.5),
+        builder: (_) => TransfaAccountPreviewPopup(
+          userName: recipient.name,
+          userImageUrl: recipient.assetImage ?? '',
+          onSaveToTransfa: () {},
+          onTransfaCashDrop: () {},
+        ),
+      );
     }
   }
 
@@ -815,69 +859,9 @@ class _ReceiptPage extends StatelessWidget {
                 ],
                 const SizedBox(height: 28),
                 GestureDetector(
-                  onTap: () => {
-                    if (bankName == "Transfa")
-                      {
-                        showDialog(
-                          context: context,
-                          barrierDismissible: true,
-                          barrierColor: Colors.black.withValues(alpha: 0.5),
-                          builder: (context) => PersonalBankingPopup(
-                            recipientName: recipient.name,
-                            recipientImageUrl:
-                                recipient.assetImage ?? Assets.magic,
-                            accountNumber: accountNumber ?? 'N/A',
-                            bankName: bankName ?? 'Unknown Bank',
-                            // bankLogoAsset: widget.bankLogoAsset,
-                            onSaveToTransfa: () {
-                              // Handle Save to Transfa action
-                            },
-                            onTransfaCashDrop: () {
-                              // Handle Transfa CashDrop action
-                            },
-                          ),
-                        ),
-                      }
-                    else if (recipient.businessIcon == true)
-                      {
-                        showDialog(
-                          context: context,
-                          barrierDismissible: true,
-                          barrierColor: Colors.black.withValues(alpha: 0.5),
-                          builder: (context) => BusinessBankingPopup(
-                            businessName: recipient.name,
-                            // businessImageUrl: recipient.assetImage ?? Assets.magic,
-                            onSaveToTransfa: () {
-                              // Handle Save to Transfa action
-                            },
-                            onTransfaCashDrop: () {
-                              // Handle Transfa CashDrop action
-                            },
-                          ),
-                        ),
-                      }
-                    else
-                      {
-                        showDialog(
-                          context: context,
-                          barrierDismissible: true,
-                          barrierColor: Colors.black.withValues(alpha: 0.5),
-                          builder: (context) => TransfaAccountPreviewPopup(
-                            userName: recipient.name,
-                            userImageUrl: recipient.assetImage ?? '',
-                            onSaveToTransfa: () {
-                              // Handle Save to Transfa action
-                            },
-                            onTransfaCashDrop: () {
-                              // Handle Transfa CashDrop action
-                            },
-                          ),
-                        ),
-                      },
-                  },
+                  onTap: () => _openRecipientPopup(context),
                   child: _hPad(_RecipientPill(recipient: recipient)),
                 ),
-
                 if (inReview) ...[
                   const SizedBox(height: 18),
                   _hPad(_SupportMemoCard(data: supportMemo!)),
@@ -922,11 +906,7 @@ class _ReceiptPage extends StatelessWidget {
               bottom: 16,
               child: Row(
                 children: [
-                  _SaveIconButton(
-                    onTap: () {
-                      context.push(Routes.transfaAi);
-                    },
-                  ),
+                  _SaveIconButton(onTap: () => context.push(Routes.transfaAi)),
                   const Spacer(),
                   if (showShare) _SharePill(onTap: onShare ?? () {}),
                 ],
@@ -939,8 +919,125 @@ class _ReceiptPage extends StatelessWidget {
   }
 }
 
-/// Avatar + name pill — the white rounded "who" row. Handles photo
-/// avatars (assetImage) and solid-color silhouette avatars (avatarColor).
+// ─────────────────────────────────────────────────────────────
+//  Reusable rows
+// ─────────────────────────────────────────────────────────────
+
+/// Label + value row with a leading icon. Used in the universal receipt
+/// (Time / Day) and the detail stripe (Time / Day / Transaction ID / Paid with).
+class _DetailRow extends StatelessWidget {
+  final Widget icon;
+  final String label;
+  final String value;
+  const _DetailRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          icon,
+          const SizedBox(width: 12),
+          Text(
+            label,
+            style: AppTypography.subheading.copyWith(
+              color: AppColors.textMuted,
+              fontSize: 17,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: AppTypography.subheading.copyWith(fontSize: 17),
+              softWrap: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Plain label + value row without an icon. Used by the "Time / Day" rows
+/// on the universal receipt card.
+class _MetaRow extends StatelessWidget {
+  final Widget icon;
+  final String label;
+  final String value;
+  const _MetaRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        children: [
+          icon,
+          const SizedBox(width: 12),
+          Text(
+            label,
+            style: AppTypography.subheading.copyWith(
+              color: AppColors.textMuted,
+              fontSize: 17,
+            ),
+          ),
+          const Spacer(),
+          Text(value, style: AppTypography.subheading.copyWith(fontSize: 17)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Compact summary row used by `_StatusSummaryCard`.
+class _SummaryRow extends StatelessWidget {
+  final String label;
+  final bool labelBold;
+  final Widget value;
+  const _SummaryRow({
+    required this.label,
+    required this.value,
+    this.labelBold = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: AppTypography.subheading.copyWith(
+              fontSize: 17,
+              fontWeight: labelBold ? FontWeight.w700 : FontWeight.w400,
+              color: labelBold ? Colors.black : AppColors.textMuted,
+            ),
+          ),
+          const Spacer(),
+          value,
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  Receipt cards
+// ─────────────────────────────────────────────────────────────
+
 class _RecipientPill extends StatelessWidget {
   final _ReceiptRecipient recipient;
   const _RecipientPill({required this.recipient});
@@ -952,14 +1049,7 @@ class _RecipientPill extends StatelessWidget {
       avatar = Container(
         width: 48,
         height: 48,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF3D8BFF), Color(0xFF1F5FE0)],
-          ),
-        ),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(14)),
         alignment: Alignment.center,
         child: const Icon(
           Icons.business_rounded,
@@ -980,15 +1070,10 @@ class _RecipientPill extends StatelessWidget {
         backgroundImage: AssetImage(recipient.assetImage!),
       );
     } else {
-      avatar = Container(
+      avatar = SizedBox(
         width: 48,
         height: 48,
-        decoration: BoxDecoration(
-          color: recipient.avatarColor ?? const Color(0xFFD9D9D9),
-          shape: BoxShape.circle,
-        ),
-        alignment: Alignment.center,
-        child: SvgPicture.asset(Assets.contacts, fit: BoxFit.cover, height: 46),
+        child: SvgPicture.asset(Assets.AccountName, fit: BoxFit.cover),
       );
     }
     return Container(
@@ -1020,7 +1105,6 @@ class _RecipientPill extends StatelessWidget {
   }
 }
 
-/// White memo pill with the green Union chat-bubble glyph on the left.
 class _MemoBubble extends StatelessWidget {
   final String text;
   const _MemoBubble({required this.text});
@@ -1053,14 +1137,10 @@ class _MemoBubble extends StatelessWidget {
   }
 }
 
-/// Status / Transaction / Total summary card. Status row
-/// switches between Done (green check), Processing (orange clock), and
-/// Unable to Send (orange info-circle).
 class _StatusSummaryCard extends StatelessWidget {
   final _ReceiptStatus status;
   final String? transactionFee;
   final String total;
-
   const _StatusSummaryCard({
     required this.status,
     this.transactionFee,
@@ -1109,7 +1189,6 @@ class _StatusSummaryCard extends StatelessWidget {
   }
 }
 
-/// Composite status badge — icon + label, color-coded per state.
 class _StatusBadge extends StatelessWidget {
   final _ReceiptStatus status;
   const _StatusBadge({required this.status});
@@ -1147,54 +1226,60 @@ class _StatusBadge extends StatelessWidget {
   }
 }
 
-/// Orange clock badge — Processing state.
 class _ProcessingBadge extends StatelessWidget {
   const _ProcessingBadge();
-
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 28,
-      height: 28,
-      decoration: const BoxDecoration(
-        color: Color(0xFFFF9F0A),
-        shape: BoxShape.circle,
-      ),
-      alignment: Alignment.center,
-      child: const Icon(
-        Icons.access_time_filled_rounded,
-        color: Colors.white,
-        size: 18,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    width: 28,
+    height: 28,
+    decoration: const BoxDecoration(
+      color: Color(0xFFFF9F0A),
+      shape: BoxShape.circle,
+    ),
+    alignment: Alignment.center,
+    child: const Icon(
+      Icons.access_time_filled_rounded,
+      color: Colors.white,
+      size: 18,
+    ),
+  );
 }
 
-/// Orange ring with "i" inside — Unable to Send state.
 class _UnableBadge extends StatelessWidget {
   const _UnableBadge();
-
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 28,
-      height: 28,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: const Color(0xFFFF9F0A), width: 2),
-      ),
-      alignment: Alignment.center,
-      child: const Icon(
-        Icons.priority_high_rounded,
-        color: Color(0xFFFF9F0A),
-        size: 16,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    width: 28,
+    height: 28,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      border: Border.all(color: const Color(0xFFFF9F0A), width: 2),
+    ),
+    alignment: Alignment.center,
+    child: const Icon(
+      Icons.priority_high_rounded,
+      color: Color(0xFFFF9F0A),
+      size: 16,
+    ),
+  );
 }
 
-/// Edge-to-edge white detail stripe with Time / Day / Transaction ID /
-/// Paid with rows. Shared by every receipt variant.
+class _DoneBadge extends StatelessWidget {
+  const _DoneBadge();
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 28,
+    height: 28,
+    decoration: const BoxDecoration(
+      color: AppColors.success,
+      shape: BoxShape.circle,
+    ),
+    alignment: Alignment.center,
+    child: const Icon(Icons.check_rounded, color: Colors.white, size: 18),
+  );
+}
+
+/// White detail stripe with Time / Day / Transaction ID / Paid with rows.
 class _DetailStripe extends StatelessWidget {
   final bool showPaidWith;
   final DateTime? createdAt;
@@ -1221,7 +1306,7 @@ class _DetailStripe extends StatelessWidget {
           ),
           const Divider(color: Color(0xFFE6E6E8), height: 1),
           _DetailRow(
-            icon: const _DayBadge(),
+            icon: _DayBadge(createdAt: createdAt),
             label: 'Day',
             value: createdAt == null
                 ? '—'
@@ -1247,9 +1332,9 @@ class _DetailStripe extends StatelessWidget {
   }
 }
 
-// =============================================================
-//  In-Review variant: Support Memo card + action pills
-// =============================================================
+// ─────────────────────────────────────────────────────────────
+//  Support memo (in-review variant)
+// ─────────────────────────────────────────────────────────────
 
 class _ReceiptAction {
   final String label;
@@ -1270,8 +1355,6 @@ class _SupportMemoData {
   });
 }
 
-/// White rounded card holding the Support Memo: blue Transfa tile + title
-/// + orange countdown timer on the first row, paragraph body below.
 class _SupportMemoCard extends StatelessWidget {
   final _SupportMemoData data;
   const _SupportMemoCard({required this.data});
@@ -1337,7 +1420,6 @@ class _SupportMemoCard extends StatelessWidget {
   }
 }
 
-/// Side-by-side white action pills shown under the Support Memo card.
 class _ActionPillRow extends StatelessWidget {
   final List<_ReceiptAction> actions;
   const _ActionPillRow({required this.actions});
@@ -1390,17 +1472,13 @@ class _ActionPill extends StatelessWidget {
   }
 }
 
-/// Wraps a child in the receipt's standard 20px horizontal gutter so the
-/// edge-to-edge white detail stripe can stay flush to the screen edges
-/// while every other child keeps its normal page padding.
+// ─────────────────────────────────────────────────────────────
+//  Small reusable widgets
+// ─────────────────────────────────────────────────────────────
+
 Widget _hPad(Widget child) =>
     Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: child);
 
-// ---------- shared bits ----------
-
-/// Shareable "Save to Photos" recipient pill used by all Universal-style
-/// receipts (sent / received / processing). Same light-grey rounded pill
-/// silhouette with a circular avatar and a short first-name label.
 class _UniversalRecipientPill extends StatelessWidget {
   final String name;
   final String assetImage;
@@ -1410,17 +1488,6 @@ class _UniversalRecipientPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: const Color.fromARGB(255, 247, 247, 247),
-        borderRadius: BorderRadius.circular(40),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
       child: Row(
         children: [
           CircleAvatar(
@@ -1436,78 +1503,12 @@ class _UniversalRecipientPill extends StatelessWidget {
   }
 }
 
-class _MetaRow extends StatelessWidget {
-  final Widget icon;
-  final String label;
-  final String value;
-  const _MetaRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      child: Row(
-        children: [
-          icon,
-          const SizedBox(width: 12),
-          Text(
-            label,
-            style: AppTypography.subheading.copyWith(
-              color: AppColors.textMuted,
-              fontSize: 17,
-            ),
-          ),
-          const Spacer(),
-          Text(value, style: AppTypography.subheading.copyWith(fontSize: 17)),
-        ],
-      ),
-    );
-  }
-}
-
-class _SummaryRow extends StatelessWidget {
-  final String label;
-  final bool labelBold;
-  final Widget value;
-  const _SummaryRow({
-    required this.label,
-    required this.value,
-    this.labelBold = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      child: Row(
-        children: [
-          Text(
-            label,
-            style: AppTypography.subheading.copyWith(
-              fontSize: 17,
-              fontWeight: labelBold ? FontWeight.w700 : FontWeight.w400,
-              color: labelBold ? Colors.black : AppColors.textMuted,
-            ),
-          ),
-          const Spacer(),
-          value,
-        ],
-      ),
-    );
-  }
-}
-
 class _PinkClockIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
       width: 32,
       height: 32,
-      decoration: const BoxDecoration(shape: BoxShape.circle),
       alignment: Alignment.center,
       child: SizedBox(
         width: 18,
@@ -1518,50 +1519,22 @@ class _PinkClockIcon extends StatelessWidget {
   }
 }
 
-/// Detail row used inside the white "details" card on the receipt —
-/// leading icon glyph + label + right-aligned value, with a divider
-/// between entries.
-class _DetailRow extends StatelessWidget {
-  final Widget icon;
-  final String label;
-  final String value;
-  const _DetailRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
-      child: Row(
-        children: [
-          icon,
-          const SizedBox(width: 12),
-          Text(
-            label,
-            style: AppTypography.subheading.copyWith(
-              color: AppColors.textMuted,
-              fontSize: 17,
-            ),
-          ),
-          const Spacer(),
-          Text(value, style: AppTypography.subheading.copyWith(fontSize: 17)),
-        ],
-      ),
-    );
-  }
-}
-
-/// Tiny red rounded calendar badge — leading widget of the floating bar.
-/// Small pink mini-calendar badge — used as the leading icon on the "Day"
-/// detail row (~32px circle with "Fri" + "10" in brand-red).
+/// Small pink mini-calendar badge — displays abbreviated weekday and
+/// day-of-month from the receipt's `createdAt`. Falls back to "— / —"
+/// when no timestamp is present.
 class _DayBadge extends StatelessWidget {
-  const _DayBadge();
+  final DateTime? createdAt;
+  const _DayBadge({this.createdAt});
 
   @override
   Widget build(BuildContext context) {
+    final day = createdAt == null
+        ? '—'
+        : DateFormat('EEE').format(createdAt!.toLocal());
+    final date = createdAt == null
+        ? '—'
+        : DateFormat('d').format(createdAt!.toLocal());
+
     return Container(
       width: 32,
       height: 32,
@@ -1574,7 +1547,7 @@ class _DayBadge extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
-            'Fri',
+            day,
             style: AppTypography.caption.copyWith(
               color: const Color(0xFFFF375F),
               fontWeight: FontWeight.w700,
@@ -1584,7 +1557,7 @@ class _DayBadge extends StatelessWidget {
           ),
           const SizedBox(height: 1),
           Text(
-            '10',
+            date,
             style: AppTypography.subheading.copyWith(
               color: const Color(0xFF000000),
               fontWeight: FontWeight.w800,
@@ -1598,9 +1571,31 @@ class _DayBadge extends StatelessWidget {
   }
 }
 
-/// White circular "Save to Photos" button — bottom-left of the floating
-/// bar. Renders the brand Today.svg calendar glyph (matches the original
-/// design before the day-badge swap).
+class _TransactionIdIcon extends StatelessWidget {
+  const _TransactionIdIcon();
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 32,
+    height: 32,
+    child: SvgPicture.asset(Assets.transactionId, fit: BoxFit.contain),
+  );
+}
+
+class _PaidWithIcon extends StatelessWidget {
+  const _PaidWithIcon();
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 32,
+    height: 32,
+    decoration: const BoxDecoration(
+      color: Color(0xFF1A1A1A),
+      shape: BoxShape.circle,
+    ),
+    alignment: Alignment.center,
+    child: const TransfaMark(size: 16, white: true),
+  );
+}
+
 class _SaveIconButton extends StatelessWidget {
   final VoidCallback onTap;
   const _SaveIconButton({required this.onTap});
@@ -1634,171 +1629,6 @@ class _SaveIconButton extends StatelessWidget {
   }
 }
 
-/// Brand "Transaction ID" badge — Transaction ID.svg is the full glyph
-/// (pink circle background + red gradient lines) so it renders directly.
-class _TransactionIdIcon extends StatelessWidget {
-  const _TransactionIdIcon();
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 32,
-      height: 32,
-      child: SvgPicture.asset(Assets.transactionId, fit: BoxFit.contain),
-    );
-  }
-}
-
-/// Small dark circular badge with the white Transfa cross — leading icon
-/// for the "Paid with" row.
-class _PaidWithIcon extends StatelessWidget {
-  const _PaidWithIcon();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 32,
-      height: 32,
-      decoration: const BoxDecoration(
-        color: Color(0xFF1A1A1A),
-        shape: BoxShape.circle,
-      ),
-      alignment: Alignment.center,
-      child: const TransfaMark(size: 16, white: true),
-    );
-  }
-}
-
-/// Footer card on the receipt — purple gradient app-icon tile + "Get
-/// Support" label + a small chevron on the right.
-/// Vertical Support tile — blue rounded square with the Transfa cross and
-/// a "Support" label underneath. Used by the unable / received variants
-/// where the support entry point is rendered as a compact app-icon tile.
-class _SupportTile extends StatelessWidget {
-  const _SupportTile();
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF3D8BFF), Color(0xFF1F5FE0)],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF1F5FE0).withValues(alpha: 0.22),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            alignment: Alignment.center,
-            child: const TransfaMark(size: 30, white: true),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Support',
-            style: AppTypography.body.copyWith(
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _GetSupportCard extends StatelessWidget {
-  const _GetSupportCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.7)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF9B6CFB), Color(0xFF6B3CD9)],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF6B3CD9).withValues(alpha: 0.22),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            alignment: Alignment.center,
-            child: const TransfaMark(size: 22, white: true),
-          ),
-          const SizedBox(width: 14),
-          Text(
-            'Get Support',
-            style: AppTypography.subheading.copyWith(fontSize: 22),
-          ),
-          const Spacer(),
-          const Icon(
-            Icons.chevron_left_rounded,
-            color: Color(0xFFBDBDBD),
-            size: 28,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DoneBadge extends StatelessWidget {
-  const _DoneBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 28,
-      height: 28,
-      decoration: const BoxDecoration(
-        color: AppColors.success,
-        shape: BoxShape.circle,
-      ),
-      alignment: Alignment.center,
-      child: const Icon(Icons.check_rounded, color: Colors.white, size: 18),
-    );
-  }
-}
-
-/// Small frosted-glass square button at the bottom-left of the Naira
-/// receipt — shows a notepad/receipt glyph, hinting at the saved record.
 class _ReceiptIconButton extends StatelessWidget {
   final VoidCallback onTap;
   const _ReceiptIconButton({required this.onTap});
@@ -1833,8 +1663,6 @@ class _ReceiptIconButton extends StatelessWidget {
   }
 }
 
-/// "Save to Photos" frosted-glass action pill on the right of the bottom
-/// row — same glass-on-page treatment as the other floating actions.
 class _SavePill extends StatelessWidget {
   final VoidCallback onTap;
   const _SavePill({required this.onTap});
@@ -1908,6 +1736,109 @@ class _SharePill extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SupportTile extends StatelessWidget {
+  const _SupportTile();
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF3D8BFF), Color(0xFF1F5FE0)],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF1F5FE0).withValues(alpha: 0.22),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            alignment: Alignment.center,
+            child: const TransfaMark(size: 30, white: true),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Support',
+            style: AppTypography.body.copyWith(
+              fontSize: 16,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GetSupportCard extends StatelessWidget {
+  const _GetSupportCard();
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.7)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF9B6CFB), Color(0xFF6B3CD9)],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF6B3CD9).withValues(alpha: 0.22),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            alignment: Alignment.center,
+            child: const TransfaMark(size: 22, white: true),
+          ),
+          const SizedBox(width: 14),
+          Text(
+            'Get Support',
+            style: AppTypography.subheading.copyWith(fontSize: 22),
+          ),
+          const Spacer(),
+          const Icon(
+            Icons.chevron_left_rounded,
+            color: Color(0xFFBDBDBD),
+            size: 28,
+          ),
+        ],
       ),
     );
   }

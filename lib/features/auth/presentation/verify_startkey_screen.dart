@@ -6,6 +6,7 @@ import 'package:flutter_svg/svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:transfa/core/constants/assets.dart';
 import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
+import 'package:transfa/shared/widgets/async_action_button.dart';
 
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_typography.dart';
@@ -14,8 +15,6 @@ import '../../../data/repositories/repositories.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../pop-ups/enterCorrectCode_popup.dart';
 
-/// "Verify Your Startkey" — three glass cards: brand header, code entry
-/// with 6 underscore slots, and countdown/action cards.
 class VerifyStartkeyScreen extends ConsumerStatefulWidget {
   const VerifyStartkeyScreen({super.key});
 
@@ -29,7 +28,7 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
   Timer? _countdownTimer;
   int _remainingSeconds = 60;
   bool _showCountdownCard = true;
-  bool _isVerifying = false; // Loading state for verification
+  bool _isVerifying = false;
   late final FocusNode _focusNode;
   late final TextEditingController _controller;
 
@@ -39,9 +38,7 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
     _focusNode = FocusNode();
     _controller = TextEditingController();
     _startCountdown();
-
     _controller.addListener(_onTextChanged);
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _focusNode.requestFocus();
     });
@@ -59,12 +56,8 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
   void _onTextChanged() {
     final value = _controller.text.replaceAll(RegExp(r'[^0-9]'), '');
     if (value.length <= 6) {
-      setState(() {
-        _code = value;
-      });
-      if (value.length == 6) {
-        _verify();
-      }
+      setState(() => _code = value);
+      if (value.length == 6) _verify();
     }
     if (_controller.text != value) {
       _controller.value = TextEditingValue(
@@ -74,11 +67,6 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
     }
   }
 
-  /// Opens the keypad reliably even if the focus node already has
-  /// focus (e.g. the user swiped the keyboard away without losing
-  /// focus). `requestFocus()` is a no-op when focus doesn't change,
-  /// so in that case we explicitly ask the platform to show the
-  /// keyboard instead.
   void _showKeypad() {
     if (_isVerifying) return;
     if (_focusNode.hasFocus) {
@@ -98,26 +86,16 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (_remainingSeconds <= 1) {
         timer.cancel();
-        setState(() {
-          _showCountdownCard = false;
-        });
+        setState(() => _showCountdownCard = false);
       } else {
-        setState(() {
-          _remainingSeconds--;
-        });
+        setState(() => _remainingSeconds--);
       }
     });
   }
 
   Future<void> _verify() async {
-    // Don't proceed if already verifying or code is not complete
     if (_isVerifying || _code.length != 6) return;
-
-    // Start loading indicator
-    setState(() {
-      _isVerifying = true;
-    });
-
+    setState(() => _isVerifying = true);
     try {
       final session = ref.read(registrationSessionProvider);
       if (session?.otpReference == null) {
@@ -130,20 +108,15 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
             otp: _code,
             otpReference: session.otpReference!,
           );
-
       if (!mounted) return;
-
       if (!verified) {
         setState(() => _isVerifying = false);
         _showEnterCorrectCodePopup();
         return;
       }
-
       ref.read(registrationSessionProvider.notifier).state = session.copyWith(
         otpVerified: true,
       );
-
-      // Navigate on success
       context.push(Routes.addBvn);
     } catch (error) {
       if (mounted) {
@@ -167,7 +140,6 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
   Future<void> _resendCode() async {
     final session = ref.read(registrationSessionProvider);
     if (session?.otpReference == null) return;
-    setState(() => _isVerifying = true);
     try {
       final challenge = await ref
           .read(authRepositoryProvider)
@@ -187,7 +159,6 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() => _isVerifying = false);
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
@@ -221,7 +192,6 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            // Top section - Brand and Enter key cards
                             Column(
                               children: [
                                 GlassCard(
@@ -304,7 +274,6 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
                                                   .copyWith(fontSize: 19),
                                             ),
                                             const SizedBox(width: 10),
-                                            // Show loader only during verification
                                             if (_isVerifying)
                                               const AnimatedDottedLoader(),
                                           ],
@@ -327,7 +296,6 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
                                 const SizedBox(height: 20),
                               ],
                             ),
-                            // Bottom section - Combined card
                             if (_showCountdownCard)
                               Padding(
                                 padding: const EdgeInsets.all(20),
@@ -340,9 +308,9 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
                                           horizontal: 14,
                                           vertical: 14,
                                         ),
-                                        child: Row(
+                                        child: const Row(
                                           children: [
-                                            const Text(
+                                            Text(
                                               'Code Delayed?',
                                               style: TextStyle(
                                                 fontFamily: 'Roboto',
@@ -352,7 +320,7 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
                                                 color: Colors.black,
                                               ),
                                             ),
-                                            const Spacer(),
+                                            Spacer(),
                                           ],
                                         ),
                                       ),
@@ -364,7 +332,7 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
                                         ),
                                         child: Row(
                                           children: [
-                                            Container(
+                                            SizedBox(
                                               width: 20,
                                               height: 20,
                                               child: SvgPicture.asset(
@@ -463,11 +431,7 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
                                             .copyWith(fontSize: 19),
                                       ),
                                       const SizedBox(height: 12),
-                                      _ActionRow(
-                                        icon: Assets.memoReady,
-                                        label: 'Send New Startkey',
-                                        onTap: _resendCode,
-                                      ),
+                                      _ResendRow(onTap: _resendCode),
                                       const SizedBox(height: 10),
                                       _ActionRow(
                                         icon: Assets.checks,
@@ -486,7 +450,6 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
                   },
                 ),
               ),
-              // Hidden TextField
               Container(
                 height: 1,
                 width: 1,
@@ -498,7 +461,7 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
                   obscureText: false,
                   showCursor: false,
                   autofocus: true,
-                  enabled: !_isVerifying, // Disable while verifying
+                  enabled: !_isVerifying,
                   style: const TextStyle(fontSize: 1),
                   decoration: const InputDecoration(
                     border: InputBorder.none,
@@ -506,9 +469,7 @@ class _VerifyStartkeyScreenState extends ConsumerState<VerifyStartkeyScreen> {
                     contentPadding: EdgeInsets.zero,
                   ),
                   onEditingComplete: () {
-                    if (_code.length == 6 && !_isVerifying) {
-                      _verify();
-                    }
+                    if (_code.length == 6 && !_isVerifying) _verify();
                   },
                 ),
               ),
@@ -553,6 +514,60 @@ class _KeySlot extends StatelessWidget {
             height: 3,
             color: Colors.black,
             margin: const EdgeInsets.only(top: 2),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Resend row with an inline spinner during the resend API call.
+class _ResendRow extends StatelessWidget {
+  final Future<void> Function() onTap;
+  const _ResendRow({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return AsyncActionButton(
+      onPressed: onTap,
+      loadingChild: const SizedBox(
+        height: 24,
+        child: Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.5,
+              valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFF41E42)),
+            ),
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: const BoxDecoration(shape: BoxShape.circle),
+            alignment: Alignment.center,
+            child: SvgPicture.asset(
+              Assets.memoReady,
+              width: 20,
+              height: 20,
+              fit: BoxFit.contain,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            'Send New Startkey',
+            style: AppTypography.bodyStrong.copyWith(
+              fontSize: 19,
+              fontWeight: FontWeight.w400,
+              foreground: Paint()
+                ..shader = const LinearGradient(
+                  colors: [Color(0xFFFF7088), Color(0xFFF41E42)],
+                ).createShader(const Rect.fromLTWH(0, 0, 200, 50)),
+            ),
           ),
         ],
       ),

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:transfa/core/constants/assets.dart';
 import 'package:transfa/core/router/routes.dart';
 import 'package:transfa/core/utils/error_messages.dart';
+import 'package:transfa/shared/widgets/async_action_button.dart';
 
 import '../../data/models/residence.dart';
 import 'residence_config.dart';
@@ -27,7 +28,6 @@ class ResidencePage extends ConsumerStatefulWidget {
 }
 
 class _ResidencePageState extends ConsumerState<ResidencePage> {
-  // Shared tokens
   static const _boardWhite = Color(0xFFEEEEF1);
   static const _glassWhite = Color(0xFFFCFCFB);
   static const _buttonBlack = Color(0xFF000000);
@@ -48,8 +48,6 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
   final _cityController = TextEditingController();
   final _stateController = TextEditingController();
   final _landmarkController = TextEditingController();
-
-  bool _saving = false;
 
   @override
   void initState() {
@@ -107,7 +105,6 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
     );
   }
 
-  // ── Header ───────────────────────────────────────────────────
   Widget _buildHeaderCard() {
     return Container(
       width: 330,
@@ -147,7 +144,6 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
     );
   }
 
-  // ── Add body ─────────────────────────────────────────────────
   Widget _buildAddBody() {
     return SizedBox(
       width: 330,
@@ -258,11 +254,11 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
   }
 
   Widget _buildSaveButton() {
-    return GestureDetector(
-      onTap: _saving ? null : _handleSave,
-      child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 150),
-        opacity: _saving ? 0.7 : 1.0,
+    return SizedBox(
+      width: 330,
+      height: 58,
+      child: AsyncActionButton(
+        onPressed: _handleSave,
         child: Container(
           width: 330,
           height: 58,
@@ -271,25 +267,16 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
             borderRadius: BorderRadius.circular(35),
             gradient: _amazonGreenGradient,
           ),
-          child: _saving
-              ? const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                  ),
-                )
-              : const Text(
-                  'Continue',
-                  style: TextStyle(
-                    fontFamily: 'Roboto',
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.02,
-                    color: _glassWhite,
-                  ),
-                ),
+          child: const Text(
+            'Continue',
+            style: TextStyle(
+              fontFamily: 'Roboto',
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.02,
+              color: _glassWhite,
+            ),
+          ),
         ),
       ),
     );
@@ -390,13 +377,10 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
     final asyncResidence = ref.watch(residenceProvider);
 
     return asyncResidence.when(
-      // 1. Initial fetch (GET /api/v1/residence) in flight
       loading: () => const Padding(
         padding: EdgeInsets.symmetric(vertical: 80),
         child: Center(child: CircularProgressIndicator()),
       ),
-
-      // 2. Fetch failed — show the error and a retry button
       error: (error, _) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 60, horizontal: 20),
         child: Column(
@@ -413,8 +397,8 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
               ),
             ),
             const SizedBox(height: 16),
-            GestureDetector(
-              onTap: () => ref.read(residenceProvider.notifier).refresh(),
+            AsyncActionButton(
+              onPressed: () => ref.read(residenceProvider.notifier).refresh(),
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 24,
@@ -439,8 +423,6 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
           ],
         ),
       ),
-
-      // 3. Data — either a saved residence or `null` (none yet)
       data: (residence) {
         if (residence == null) {
           return const Padding(
@@ -741,7 +723,6 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
     );
   }
 
-  // ── Save handler ─────────────────────────────────────────────
   Future<void> _handleSave() async {
     final address = _addressController.text.trim();
     final postal = _postalController.text.trim();
@@ -767,7 +748,6 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
 
     final alreadyExists = ref.read(residenceProvider).valueOrNull != null;
 
-    setState(() => _saving = true);
     try {
       final notifier = ref.read(residenceProvider.notifier);
       if (alreadyExists) {
@@ -784,12 +764,9 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
-    } finally {
-      if (mounted) setState(() => _saving = false);
     }
   }
 
-  // ── Bottom nav ───────────────────────────────────────────────
   Widget _buildBottomNav(BuildContext context) {
     if (_isAdd) {
       return SizedBox(

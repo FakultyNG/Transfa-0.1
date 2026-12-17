@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/routes.dart';
+import '../../../core/security/app_lock_state.dart'; // ← ADD THIS
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/error_messages.dart';
 import '../../../data/repositories/repositories.dart';
@@ -38,6 +39,14 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       if (!mounted) return;
       if (user != null) {
         ref.read(currentUserProvider.notifier).state = user;
+
+        // ── NEW: restore the last non-auth route the user was on ──
+        final lastRoute = await ref.read(sessionStoreProvider).readLastRoute();
+        if (lastRoute != null && lastRoute.isNotEmpty) {
+          ref.read(pendingAuthenticatedRouteProvider.notifier).state =
+              lastRoute;
+        }
+
         context.go(Routes.unlockPasscode, extra: user.phone);
       } else {
         final sessionStore = ref.read(sessionStoreProvider);

@@ -13,6 +13,7 @@ import '../../../data/repositories/repositories.dart';
 import '../../../data/api/device_identity.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_scaffold.dart';
+import '../../../shared/widgets/async_action_button.dart';
 import '../../../shared/widgets/primary_button.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -128,10 +129,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           const SizedBox(height: 20),
           PrimaryButton(label: 'Log in', loading: _loading, onPressed: _submit),
           const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _loading ? null : _biometricLogin,
-            icon: const Icon(Icons.fingerprint_rounded),
-            label: const Text('Use biometrics'),
+          AsyncActionButton(
+            onPressed: _biometricLogin,
+            loadingChild: const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                color: AppColors.primary,
+              ),
+            ),
+            child: OutlinedButton.icon(
+              onPressed: null, // AsyncActionButton handles the tap
+              icon: const Icon(Icons.fingerprint_rounded),
+              label: const Text('Use biometrics'),
+            ),
           ),
         ],
       ),

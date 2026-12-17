@@ -4,12 +4,18 @@ class DailyBreadGift {
     required this.type,
     required this.title,
     required this.subtitle,
+    required this.description,
+    required this.status,
     required this.amount,
     this.currency,
     this.unit,
     this.opened = false,
     this.thumbnailUrl,
     this.createdAt,
+    this.metadata,
+    this.residenceSnapshot,
+    this.addressConfirmedAt,
+    this.openedAt,
   });
 
   factory DailyBreadGift.fromJson(Map<String, dynamic> json) => DailyBreadGift(
@@ -17,24 +23,42 @@ class DailyBreadGift {
     type: (json['type'] ?? 'cash').toString(),
     title: (json['title'] ?? '').toString(),
     subtitle: (json['subtitle'] ?? '').toString(),
+    description: (json['description'] ?? '').toString(),
+    status: (json['status'] ?? 'available').toString(),
     amount: (json['amount'] as num?)?.toDouble() ?? 0,
     currency: json['currency']?.toString(),
     unit: json['unit']?.toString(),
-    opened: json['opened'] == true,
+    opened: json['openedAt'] != null,
     thumbnailUrl: json['thumbnailUrl']?.toString(),
     createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()),
+    metadata: json['metadata'] is Map
+        ? Map<String, dynamic>.from(json['metadata'] as Map)
+        : null,
+    residenceSnapshot: json['residenceSnapshot'] is Map
+        ? Map<String, dynamic>.from(json['residenceSnapshot'] as Map)
+        : null,
+    addressConfirmedAt: DateTime.tryParse(
+      (json['addressConfirmedAt'] ?? '').toString(),
+    ),
+    openedAt: DateTime.tryParse((json['openedAt'] ?? '').toString()),
   );
 
   final String id;
   final String type;
   final String title;
   final String subtitle;
+  final String description;
+  final String status;
   final double amount;
   final String? currency;
   final String? unit;
   final bool opened;
   final String? thumbnailUrl;
   final DateTime? createdAt;
+  final Map<String, dynamic>? metadata;
+  final Map<String, dynamic>? residenceSnapshot;
+  final DateTime? addressConfirmedAt;
+  final DateTime? openedAt;
 }
 
 class DailyBreadSection {
@@ -124,8 +148,9 @@ class DailyBread {
         : <String, dynamic>{};
     DailyBreadSection section(String key) {
       final raw = sections[key];
-      if (raw is Map)
+      if (raw is Map) {
         return DailyBreadSection.fromJson(Map<String, dynamic>.from(raw));
+      }
       return const DailyBreadSection(count: 0, items: []);
     }
 
@@ -169,28 +194,6 @@ class DailyBread {
   final DailyBreadSection cash;
   final DailyBreadSection data;
   final DailyBreadSection fees;
-}
-
-class DailyBreadUnreadCounts {
-  const DailyBreadUnreadCounts({
-    this.grocery = 0,
-    this.cash = 0,
-    this.data = 0,
-    this.fees = 0,
-  });
-
-  factory DailyBreadUnreadCounts.fromJson(Map<String, dynamic> json) =>
-      DailyBreadUnreadCounts(
-        grocery: (json['grocery'] as num?)?.toInt() ?? 0,
-        cash: (json['cash'] as num?)?.toInt() ?? 0,
-        data: (json['data'] as num?)?.toInt() ?? 0,
-        fees: (json['fees'] as num?)?.toInt() ?? 0,
-      );
-
-  final int grocery;
-  final int cash;
-  final int data;
-  final int fees;
 }
 
 class DataPlan {

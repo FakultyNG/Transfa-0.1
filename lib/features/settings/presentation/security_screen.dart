@@ -13,8 +13,6 @@ import '../../../data/api/device_identity.dart';
 import '../../../data/repositories/repositories.dart';
 import '../../../shared/widgets/glass_card.dart';
 
-/// Security — intro card (green shield), True Face toggle, grouped
-/// Verify/change passcode tiles and biometric-login controls.
 class SecurityScreen extends ConsumerStatefulWidget {
   const SecurityScreen({super.key});
 
@@ -52,8 +50,9 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
       ref.invalidate(biometricStatusProvider);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
     } finally {
       if (mounted) setState(() => _changingBiometric = false);
     }
@@ -85,7 +84,6 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
                           fit: BoxFit.contain,
                         ),
                       ),
-
                       const SizedBox(height: 15),
                       Text(
                         'Security',
@@ -157,10 +155,10 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
                       fit: BoxFit.contain,
                     ),
                   ),
-
                   label: 'Use biometrics',
                   value: biometricEnabled,
-                  onChanged: _changingBiometric ? (_) {} : _setBiometric,
+                  busy: _changingBiometric,
+                  onChanged: _changingBiometric ? null : _setBiometric,
                 ),
                 const SizedBox(height: 8),
                 Padding(
@@ -187,15 +185,19 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
   }
 }
 
+/// Pill row with an inline switch. When [busy] is true, the switch is
+/// replaced by a small `CircularProgressIndicator` and the row disables.
 class _PillToggle extends StatelessWidget {
   final Widget icon;
   final String label;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final bool busy;
+  final ValueChanged<bool>? onChanged;
   const _PillToggle({
     required this.icon,
     required this.label,
     required this.value,
+    this.busy = false,
     required this.onChanged,
   });
 
@@ -225,11 +227,26 @@ class _PillToggle extends StatelessWidget {
               style: AppTypography.subheading.copyWith(fontSize: 17),
             ),
           ),
-          Switch.adaptive(
-            value: value,
-            activeThumbColor: Colors.white,
-            activeTrackColor: AppColors.success,
-            onChanged: onChanged,
+          SizedBox(
+            width: 48,
+            height: 28,
+            child: Center(
+              child: busy
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: AppColors.success,
+                      ),
+                    )
+                  : Switch.adaptive(
+                      value: value,
+                      activeThumbColor: Colors.white,
+                      activeTrackColor: AppColors.success,
+                      onChanged: onChanged,
+                    ),
+            ),
           ),
         ],
       ),

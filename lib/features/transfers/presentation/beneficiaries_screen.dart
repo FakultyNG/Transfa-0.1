@@ -6,6 +6,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/error_messages.dart';
 import '../../../data/repositories/repositories.dart';
 import '../../../shared/widgets/app_scaffold.dart';
+import '../../../shared/widgets/async_action_button.dart';
 
 class BeneficiariesScreen extends ConsumerStatefulWidget {
   const BeneficiariesScreen({super.key});
@@ -72,10 +73,26 @@ class _BeneficiariesScreenState extends ConsumerState<BeneficiariesScreen> {
                           subtitle: Text(
                             '${item.bankName} · ${item.accountNumber}',
                           ),
-                          trailing: IconButton(
-                            tooltip: 'Remove recipient',
+                          trailing: AsyncActionButton(
                             onPressed: () => _delete(item.id),
-                            icon: const Icon(Icons.delete_outline_rounded),
+                            loadingChild: const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: Center(
+                                child: SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            child: IconButton(
+                              tooltip: 'Remove recipient',
+                              onPressed: null,
+                              icon: const Icon(Icons.delete_outline_rounded),
+                            ),
                           ),
                         );
                       },

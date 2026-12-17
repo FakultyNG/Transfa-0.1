@@ -291,7 +291,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                   ),
                                   iconScale: 1,
                                   child: SvgPicture.asset(
-                                    Assets.transfaCashHome,
+                                    Assets.TransfaDailyBreadHome,
                                     fit: BoxFit.contain,
                                   ),
                                 ),
@@ -370,8 +370,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         );
       },
     );
-    late final DedicatedVirtualAccount dva;
+
+    DedicatedVirtualAccount? dva;
     num displayedBalance = balance;
+    String? errorMessage;
+
     try {
       final walletRepository = ref.read(walletRepositoryProvider);
       final results = await Future.wait<Object>([
@@ -380,31 +383,47 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ]);
       dva = results[0] as DedicatedVirtualAccount;
       displayedBalance = (results[1] as Wallet).ngnBalance;
+      if (dva.accountNumber.isEmpty || dva.bankName.isEmpty) {
+        errorMessage =
+            'The account details could not be loaded. Please try again.';
+      }
       ref.invalidate(dvaProvider);
       ref.invalidate(walletProvider);
     } catch (error) {
-      requestFinished = true;
-      dismissProgress();
-      if (context.mounted && !dismissedByUser) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
-      }
-      return;
+      errorMessage = userFacingError(error);
     }
+
     requestFinished = true;
     dismissProgress();
     if (!context.mounted || dismissedByUser) return;
+
+    // If we got no DVA at all, we still show the popup with the error
+    // state — a placeholder DVA object satisfies the required non-null arg.
+    final effectiveDva =
+        dva ??
+        const DedicatedVirtualAccount(
+          bankName: '—',
+          accountNumber: '—',
+          accountName: '—',
+        );
+
     showDialog(
       context: context,
       barrierDismissible: true,
       barrierColor: Colors.black.withValues(alpha: 0.6),
-      builder: (context) => ViewBalancePopup(
+      builder: (dialogContext) => ViewBalancePopup(
         user: user,
         balance: displayedBalance,
-        dva: dva,
+        dva: effectiveDva,
+        errorMessage: errorMessage,
+        onRetry: () async {
+          Navigator.of(dialogContext).pop();
+          if (context.mounted) {
+            await _showViewBalancePopup(context, ref, user, displayedBalance);
+          }
+        },
         onCashDropTap: () {
-          Navigator.of(context).pop();
+          Navigator.of(dialogContext).pop();
           _showCashDropPopup(context);
         },
       ),

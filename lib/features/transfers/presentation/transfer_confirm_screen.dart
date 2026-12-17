@@ -3,17 +3,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:local_auth/local_auth.dart';
-
+import '../../../data/mock_api/currency.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/error_messages.dart';
+import '../../../data/api/api_exception.dart';
 import '../../../data/models/transaction.dart';
 import '../../../data/api/device_identity.dart';
 import '../../../data/repositories/repositories.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/primary_button.dart';
+import '../../bottom_sheets/insufficientMoneySheet.dart';
 import 'receipt_screens.dart';
 import 'transfer_state.dart';
 
@@ -127,7 +129,6 @@ class _TransferConfirmScreenState extends ConsumerState<TransferConfirmScreen> {
       late final AppTransaction tx;
 
       if (isInternal) {
-        // Fee-free internal transfer. Recipient is identified by phone number.
         final api = ref.read(transfaApiProvider);
         final quote = await api.quoteInternalTransfer(
           receiverPhoneNumber: draft.recipientAccount!,
@@ -157,6 +158,16 @@ class _TransferConfirmScreenState extends ConsumerState<TransferConfirmScreen> {
       if (mounted) await _showStatusSheet(tx);
     } catch (error) {
       if (!mounted) return;
+
+      // ── Insufficient balance → show the dedicated sheet instead of a
+      //    snackbar so the user sees the full breakdown + Add Money button.
+      if (_isInsufficientBalance(error)) {
+        setState(() => _loading = false);
+        await _showInsufficientBalanceSheet(draft);
+        return;
+      }
+
+      // ── Every other error → keep the existing snackbar + status sheet.
       final quote = draft.quote!;
       final failed = AppTransaction(
         id: quote.quoteId,
@@ -175,6 +186,65 @@ class _TransferConfirmScreenState extends ConsumerState<TransferConfirmScreen> {
       await _showStatusSheet(failed, errorMessage: userFacingError(error));
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  /// Detects the "insufficient balance" error from the API. Checks both
+  /// the machine code and the human message so it works regardless of
+  /// which field the backend populates.
+  bool _isInsufficientBalance(Object error) {
+    if (error is! ApiException) return false;
+    final code = (error.code ?? '').toUpperCase();
+    if (code == 'INSUFFICIENT_BALANCE' ||
+        code == 'INSUFFICIENT_FUNDS' ||
+        code == 'WALLET_INSUFFICIENT_BALANCE') {
+      return true;
+    }
+    final msg = error.message.toLowerCase();
+    return msg.contains('insufficient') &&
+        (msg.contains('balance') || msg.contains('fund'));
+  }
+
+  Future<void> _showInsufficientBalanceSheet(TransferDraft draft) async {
+    final quote = draft.quote;
+    if (quote == null) return;
+    final amount = quote.amount;
+    // Stamp duty is not part of the quote model yet — default to 0 and let
+    // the sheet render whatever the parent passed.
+    const stampDuty = 0.0;
+    const disputeProtection = 0.0;
+
+    final didAddMoney = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.5),
+      builder: (sheetContext) => InsufficientMoneySheet(
+        amount: amount.toStringAsFixed(2),
+        currency: quote.currency == TxCurrency.usd
+            ? AmountCurrency.usd
+            : AmountCurrency.ngn,
+        memo: draft.memo ?? '',
+        recipientName: draft.recipientName ?? 'Recipient',
+        accountNumber: draft.recipientAccount ?? '—',
+        bankName: draft.bankName ?? '—',
+        bankLogoAsset: '',
+        transactionFee: quote.fee,
+        stampDuty: stampDuty,
+        disputeProtection: disputeProtection,
+        onMemoChanged: (value) {
+          // Keep the draft memo in sync with what the user types in the
+          // insufficient-balance sheet.
+          ref.read(transferDraftProvider.notifier).state = draft.copyWith(
+            memo: value,
+          );
+        },
+      ),
+    );
+
+    if (didAddMoney == true && mounted) {
+      // The sheet closed via "Add Money" — push the amount screen.
+      context.push(Routes.amount);
     }
   }
 

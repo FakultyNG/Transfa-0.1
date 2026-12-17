@@ -478,12 +478,6 @@ class RestTransfaApi implements TransfaApi {
   }
 
   @override
-  Future<DailyBreadUnreadCounts> getDailyBreadUnreadCounts() async {
-    final data = _dataMap(await _client.get('$_api/daily-bread/unread-counts'));
-    return DailyBreadUnreadCounts.fromJson(data);
-  }
-
-  @override
   Future<List<DataPlan>> listDataPlans() async {
     final data = _dataMap(await _client.get('$_api/daily-bread/data-plans'));
     final plans = data['plans'];

@@ -68,6 +68,7 @@ import '../../features/transfers/presentation/transfer_confirm_screen.dart';
 import '../../features/transfers/presentation/transfer_details_screen.dart';
 import '../../features/transfers/presentation/transfer_screen.dart';
 import '../../features/transfers/presentation/choose_country_screen.dart';
+import '../../features/auth/presentation/id_collect_screen.dart';
 import 'routes.dart';
 
 // Custom slide-up transition builder
