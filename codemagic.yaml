@@ -6,7 +6,7 @@ workflows:
     integrations:
       # This must match the App Store Connect API key name configured in
       # Codemagic Team integrations.
-      app_store_connect: transfa_app_store_connect
+      app_store_connect: TF
     environment:
       flutter: stable
       xcode: latest
