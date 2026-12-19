@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:async';
 import 'dart:typed_data';
-import 'dart:ui';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -10,7 +9,6 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image/image.dart' as image_lib;
 import 'package:go_router/go_router.dart';
 import 'package:transfa/features/pop-ups/transfaAccountFound_popup.dart';
-import 'package:transfa/shared/widgets/async_action_button.dart';
 
 import '../../core/constants/assets.dart';
 import '../../core/router/routes.dart';
@@ -49,6 +47,7 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
   _CashDropMode _mode = _CashDropMode.receive;
   CameraController? _cameraController;
   Timer? _autoScanTimer;
+  Timer? _focusTimer;
   bool _scanInFlight = false;
   Uint8List? _capturedImage;
   String? _scanHint;
@@ -56,6 +55,7 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
   @override
   void dispose() {
     _autoScanTimer?.cancel();
+    _focusTimer?.cancel();
     _cameraController?.dispose();
     _slideController.dispose();
     super.dispose();
@@ -76,7 +76,7 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
       );
       final controller = CameraController(
         selected.isNotEmpty ? selected.first : cameras.first,
-        ResolutionPreset.medium,
+        ResolutionPreset.high,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
@@ -98,6 +98,7 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
         return;
       }
       setState(() => _cameraController = controller);
+      _startFocusAssist(controller);
       _scheduleAutomaticScan();
     } catch (error) {
       _message(userFacingError(error));
@@ -109,10 +110,31 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
   Future<void> _stopCamera() async {
     _autoScanTimer?.cancel();
     _autoScanTimer = null;
+    _focusTimer?.cancel();
+    _focusTimer = null;
     final controller = _cameraController;
     _cameraController = null;
     if (mounted) setState(() {});
     await controller?.dispose();
+  }
+
+  void _startFocusAssist(CameraController controller) {
+    _focusTimer?.cancel();
+    _focusTimer = Timer.periodic(const Duration(milliseconds: 1200), (_) async {
+      if (!mounted ||
+          _mode != _CashDropMode.pay ||
+          !controller.value.isInitialized) {
+        return;
+      }
+      try {
+        await controller.setFocusMode(FocusMode.auto);
+        await controller.setFocusPoint(const Offset(0.5, 0.5));
+        await controller.setExposureMode(ExposureMode.auto);
+        await controller.setExposurePoint(const Offset(0.5, 0.5));
+      } catch (_) {
+        // Some devices do not allow focus/exposure changes while recording.
+      }
+    });
   }
 
   Future<void> _selectReceive() async {
@@ -346,199 +368,181 @@ class _CashDropScreenState extends ConsumerState<CashDropScreen>
       backgroundColor: Colors.transparent,
       body: Stack(
         children: [
-          Positioned.fill(
-            child: GestureDetector(
-              onTap: () => Navigator.of(context).pop(),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                child: Container(color: Colors.black.withValues(alpha: 0.2)),
-              ),
-            ),
-          ),
           FadeTransition(
             opacity: _fadeAnimation,
             child: SlideTransition(
               position: _slideAnimation,
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Container(
-                    width: 350,
-                    constraints: const BoxConstraints(maxHeight: 666),
-                    decoration: BoxDecoration(
-                      color: const Color(0x1AFCFCFB),
-                      borderRadius: BorderRadius.circular(56),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.05),
-                          blurRadius: 5,
-                        ),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(56),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
-                        child: Material(
-                          color: Colors.transparent,
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 20, 20, 30),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                GestureDetector(
-                                  onTap: () => Navigator.of(context).pop(),
-                                  child: Container(
-                                    width: 50,
-                                    height: 10,
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.3,
-                                      ),
-                                      borderRadius: BorderRadius.circular(35),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 30),
-                                GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: _mode == _CashDropMode.pay && !_loading
-                                      ? _scan
-                                      : null,
-                                  child: _CashDropFace(
-                                    profileUrl: profileUrl,
-                                    capturedImage: _capturedImage,
-                                    cameraController: _mode == _CashDropMode.pay
-                                        ? _cameraController
-                                        : null,
-                                    cameraLoading:
-                                        _mode == _CashDropMode.pay &&
-                                        _initializingCamera,
-                                  ),
-                                ),
-                                const SizedBox(height: 20),
-                                Text(
-                                  _mode == _CashDropMode.receive
-                                      ? (user?.fullName ?? 'Transfa')
-                                      : 'CashDrop',
-                                  style: const TextStyle(
-                                    fontFamily: 'Arial Rounded MT Bold',
-                                    fontSize: 30,
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(height: 40),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 30,
-                                  ),
-                                  child: Text(
-                                    _scanHint ??
-                                        error ??
-                                        (_mode == _CashDropMode.receive
-                                            ? 'Get paid with your face.'
-                                            : 'Paying someone?\nHold this CashDrop over another CashDrop.'),
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontFamily: 'Roboto',
-                                      fontSize: 17,
-                                      height: 1.5,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: 0.02,
-                                      color: error == null
-                                          ? Colors.white.withValues(alpha: 0.5)
-                                          : const Color(0xFFFF9F9F),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 22),
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    GestureDetector(
-                                      onTap: () => context.go(Routes.dashboard),
-                                      child: Container(
-                                        width: 50,
-                                        height: 50,
-                                        decoration: BoxDecoration(
-                                          gradient: const LinearGradient(
-                                            colors: [
-                                              Color(0xFFFFC30F),
-                                              Color(0xFF9747FF),
-                                            ],
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            35,
-                                          ),
-                                        ),
-                                        alignment: Alignment.center,
-                                        child: SvgPicture.asset(
-                                          Assets.home,
-                                          width: 26,
-                                          height: 26,
-                                        ),
-                                      ),
-                                    ),
-                                    Container(
-                                      width: 136,
-                                      height: 50,
-                                      padding: const EdgeInsets.all(4),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.1,
-                                        ),
-                                        borderRadius: BorderRadius.circular(35),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          _CashDropControl(
-                                            active:
-                                                _mode == _CashDropMode.receive,
-                                            enabled: !_loading,
-                                            onTap: _selectReceive,
-                                            child: SvgPicture.asset(
-                                              Assets.arrowDownWhite,
-                                              width: 16,
-                                              height: 20,
-                                            ),
-                                          ),
-                                          _CashDropControl(
-                                            active: _mode == _CashDropMode.pay,
-                                            enabled: !_loading,
-                                            onTap: _mode == _CashDropMode.pay
-                                                ? _scan
-                                                : _selectPay,
-                                            child: SvgPicture.asset(
-                                              Assets.cashDrop,
-                                              width: 26,
-                                              height: 26,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if (_loading ||
-                                    config.isLoading ||
-                                    status.isLoading) ...[
-                                  const SizedBox(height: 18),
-                                  const LinearProgressIndicator(
-                                    color: Color(0xFF00C2FF),
-                                  ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _CashDropFace(
+                    profileUrl: profileUrl,
+                    capturedImage: _capturedImage,
+                    cameraController: _mode == _CashDropMode.pay
+                        ? _cameraController
+                        : null,
+                    cameraLoading:
+                        _mode == _CashDropMode.pay && _initializingCamera,
+                  ),
+                  IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: _mode == _CashDropMode.pay
+                              ? [
+                                  Colors.white.withValues(alpha: 0.08),
+                                  Colors.black.withValues(alpha: 0.72),
+                                  Colors.black.withValues(alpha: 0.96),
+                                ]
+                              : [
+                                  Colors.transparent,
+                                  Colors.black.withValues(alpha: 0.12),
+                                  Colors.black.withValues(alpha: 0.78),
                                 ],
-                              ],
-                            ),
-                          ),
+                          stops: const [0.42, 0.72, 1],
                         ),
                       ),
                     ),
                   ),
-                ),
+                  SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 18, 24, 24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              _CashDropPageDot(
+                                active: _mode == _CashDropMode.receive,
+                              ),
+                              const SizedBox(width: 18),
+                              _CashDropPageDot(
+                                active: _mode == _CashDropMode.pay,
+                              ),
+                            ],
+                          ),
+                          Column(
+                            children: [
+                              Text(
+                                _mode == _CashDropMode.receive
+                                    ? (user?.fullName ?? 'Transfa')
+                                    : 'CashDrop',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontFamily: 'Arial Rounded MT Bold',
+                                  fontSize: 42,
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                ),
+                                child: Text(
+                                  _scanHint ??
+                                      error ??
+                                      (_mode == _CashDropMode.receive
+                                          ? 'Get paid with your face.'
+                                          : 'Paying someone?\nTry holding this Transfa over another Transfa.'),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: 'Roboto',
+                                    fontSize: 22,
+                                    height: 1.35,
+                                    fontWeight: FontWeight.w700,
+                                    color: error == null
+                                        ? Colors.white
+                                        : const Color(0xFFFF9F9F),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 28),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  GestureDetector(
+                                    onTap: () => context.go(Routes.dashboard),
+                                    child: Container(
+                                      width: 64,
+                                      height: 64,
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(
+                                          colors: [
+                                            Color(0xFFFFC30F),
+                                            Color(0xFF9747FF),
+                                          ],
+                                        ),
+                                        borderRadius: BorderRadius.circular(40),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: SvgPicture.asset(
+                                        Assets.home,
+                                        width: 32,
+                                        height: 32,
+                                      ),
+                                    ),
+                                  ),
+                                  Container(
+                                    width: 178,
+                                    height: 64,
+                                    padding: const EdgeInsets.all(5),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.38,
+                                      ),
+                                      borderRadius: BorderRadius.circular(40),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        _CashDropControl(
+                                          active:
+                                              _mode == _CashDropMode.receive,
+                                          enabled: !_loading,
+                                          onTap: _selectReceive,
+                                          child: SvgPicture.asset(
+                                            Assets.arrowDownWhite,
+                                            width: 22,
+                                            height: 26,
+                                          ),
+                                        ),
+                                        _CashDropControl(
+                                          active: _mode == _CashDropMode.pay,
+                                          enabled: !_loading,
+                                          onTap: _mode == _CashDropMode.pay
+                                              ? _scan
+                                              : _selectPay,
+                                          child: SvgPicture.asset(
+                                            Assets.cashDrop,
+                                            width: 34,
+                                            height: 34,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (_loading ||
+                                  config.isLoading ||
+                                  status.isLoading) ...[
+                                const SizedBox(height: 18),
+                                const LinearProgressIndicator(
+                                  color: Color(0xFF4EE659),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -565,7 +569,7 @@ class _CashDropFace extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: double.infinity,
-      height: 360,
+      height: double.infinity,
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -573,7 +577,7 @@ class _CashDropFace extends StatelessWidget {
             borderRadius: BorderRadius.circular(38),
             child: Container(
               width: double.infinity,
-              height: 360,
+              height: double.infinity,
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
@@ -652,6 +656,25 @@ class _CashDropCaptureException implements Exception {
   const _CashDropCaptureException(this.message);
 
   final String message;
+}
+
+class _CashDropPageDot extends StatelessWidget {
+  const _CashDropPageDot({required this.active});
+
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      width: 18,
+      height: 18,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: active ? const Color(0xFF36D94A) : const Color(0xFFB9B9BE),
+      ),
+    );
+  }
 }
 
 class _CashDropControl extends StatelessWidget {
