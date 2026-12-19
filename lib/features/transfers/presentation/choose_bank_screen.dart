@@ -134,7 +134,6 @@ class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
       });
     }
     try {
-      ref.invalidate(ngnBanksProvider);
       final banks = await ref.read(ngnBanksProvider.future);
       if (!mounted) return;
       setState(() {

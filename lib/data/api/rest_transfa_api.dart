@@ -356,6 +356,7 @@ class RestTransfaApi implements TransfaApi {
     return AppTransaction.fromJson({
       ...data,
       'id': data['transactionId'],
+      'displayReference': data['displayReference'],
       'type': 'wallet_funding',
       'description': 'Wallet funding',
       'createdAt': DateTime.now().toUtc().toIso8601String(),
@@ -758,6 +759,7 @@ class RestTransfaApi implements TransfaApi {
       'fee': data['fee'] ?? quote.fee,
       'totalDebit': data['totalDebit'] ?? data['totalNgnDebit'] ?? quote.total,
       'reference': data['reference'],
+      'displayReference': data['displayReference'],
       'counterpartyName': recipientName,
       'counterpartyAccount': recipientAccount,
       'bankName': bankName,
@@ -1157,6 +1159,7 @@ class RestTransfaApi implements TransfaApi {
       'fee': 0,
       'total_debit': data['amount'] ?? 0,
       'reference': data['reference'],
+      'displayReference': data['displayReference'],
       'counterparty_name': data['receiverName'] ?? '',
       'counterparty_account': data['receiverPhoneNumber'],
       'bank_name': 'Transfa',

@@ -291,8 +291,25 @@ final walletSummaryProvider = FutureProvider<WalletSummary>(
 class TransferRepository {
   TransferRepository(this._api);
   final TransfaApi _api;
+  List<Bank>? _banksCache;
+  Future<List<Bank>>? _banksRequest;
+  final Map<String, List<BankSuggestion>> _suggestionsCache = {};
+  final Map<String, Future<List<BankSuggestion>>> _suggestionsRequests = {};
 
-  Future<List<Bank>> banks() => _api.getNgnBanks();
+  Future<List<Bank>> banks() {
+    final cached = _banksCache;
+    if (cached != null && cached.isNotEmpty) return Future.value(cached);
+    final pending = _banksRequest;
+    if (pending != null) return pending;
+    final request = _api.getNgnBanks();
+    _banksRequest = request
+        .then((banks) {
+          if (banks.isNotEmpty) _banksCache = List<Bank>.unmodifiable(banks);
+          return banks;
+        })
+        .whenComplete(() => _banksRequest = null);
+    return _banksRequest!;
+  }
 
   Future<ResolvedBankAccount> resolveAccount({
     required String bankCode,
@@ -300,8 +317,24 @@ class TransferRepository {
   }) =>
       _api.resolveNgnAccount(bankCode: bankCode, accountNumber: accountNumber);
 
-  Future<List<BankSuggestion>> suggestBanks(String accountNumber) =>
-      _api.suggestNgnBanks(accountNumber);
+  Future<List<BankSuggestion>> suggestBanks(String accountNumber) {
+    final key = accountNumber.replaceAll(RegExp(r'\D'), '');
+    final cached = _suggestionsCache[key];
+    if (cached != null) return Future.value(cached);
+    final pending = _suggestionsRequests[key];
+    if (pending != null) return pending;
+    final request = _api
+        .suggestNgnBanks(key)
+        .then((suggestions) {
+          _suggestionsCache[key] = List<BankSuggestion>.unmodifiable(
+            suggestions,
+          );
+          return suggestions;
+        })
+        .whenComplete(() => _suggestionsRequests.remove(key));
+    _suggestionsRequests[key] = request;
+    return request;
+  }
 
   Future<TransferQuote> quoteNgn({
     required double amount,

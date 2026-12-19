@@ -43,6 +43,7 @@ class AppTransaction {
   final double fee;
   final double totalDebit;
   final String? reference;
+  final String? displayReference;
   final double? ngnAmount;
   final String counterpartyName;
   final String? counterpartyAccount;
@@ -66,6 +67,7 @@ class AppTransaction {
     this.fee = 0,
     this.totalDebit = 0,
     this.reference,
+    this.displayReference,
     this.counterpartyAccount,
     this.bankName,
     this.memo,
@@ -93,6 +95,9 @@ class AppTransaction {
         json['totalDebit'] ?? json['total_debit'] ?? json['amount'],
       ),
       reference: json['reference']?.toString(),
+      displayReference:
+          json['displayReference']?.toString() ??
+          json['display_reference']?.toString(),
       ngnAmount: json['ngn_amount'] == null && json['ngnAmount'] == null
           ? null
           : _asDouble(json['ngn_amount'] ?? json['ngnAmount']),
@@ -154,6 +159,21 @@ class AppTransaction {
       'holdExpiresAt': holdExpiresAt!.toUtc().toIso8601String(),
     'created_at': createdAt.toUtc().toIso8601String(),
   };
+
+  /// Short customer-facing reference. The full id/reference remains available
+  /// for backend reconciliation and support lookup.
+  String get userFacingReference {
+    if (displayReference != null && displayReference!.isNotEmpty) {
+      return displayReference!;
+    }
+    final source = reference ?? id;
+    var hash = 0;
+    for (final codeUnit in source.codeUnits) {
+      hash = (hash * 31 + codeUnit) & 0x7fffffff;
+    }
+    final suffix = hash.toRadixString(36).toUpperCase().padLeft(3, '0');
+    return 'TF${suffix.substring(suffix.length - 3)}';
+  }
 }
 
 String _publicTransactionLabel(

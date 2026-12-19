@@ -13,6 +13,7 @@ import 'package:transfa/shared/widgets/async_action_button.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/error_messages.dart';
 import '../../../data/api/api_exception.dart';
+import '../../../data/api/device_identity.dart';
 import '../../../data/repositories/repositories.dart';
 
 import 'package:flutter/material.dart';
@@ -971,17 +972,20 @@ class _DottedRingPainter extends CustomPainter {
       old.progress != progress;
 }
 
-class WelcomeHomePhoneScreen extends StatefulWidget {
+class WelcomeHomePhoneScreen extends ConsumerStatefulWidget {
   const WelcomeHomePhoneScreen({super.key, this.initialPhone});
 
   final String? initialPhone;
 
   @override
-  State<WelcomeHomePhoneScreen> createState() => _WelcomeHomePhoneScreenState();
+  ConsumerState<WelcomeHomePhoneScreen> createState() =>
+      _WelcomeHomePhoneScreenState();
 }
 
-class _WelcomeHomePhoneScreenState extends State<WelcomeHomePhoneScreen> {
+class _WelcomeHomePhoneScreenState
+    extends ConsumerState<WelcomeHomePhoneScreen> {
   late final TextEditingController _phone;
+  bool _biometricLoading = false;
 
   @override
   void initState() {
@@ -1001,6 +1005,40 @@ class _WelcomeHomePhoneScreenState extends State<WelcomeHomePhoneScreen> {
   void dispose() {
     _phone.dispose();
     super.dispose();
+  }
+
+  Future<void> _unlockWithDeviceBiometrics() async {
+    if (_biometricLoading) return;
+    setState(() => _biometricLoading = true);
+    try {
+      final localAuth = LocalAuthentication();
+      if (!await localAuth.canCheckBiometrics ||
+          !await localAuth.isDeviceSupported()) {
+        throw StateError('Device biometrics are not available.');
+      }
+
+      final authenticated = await localAuth.authenticate(
+        localizedReason: 'Unlock Transfa',
+        biometricOnly: true,
+      );
+      if (!authenticated) return;
+
+      // The API verifies that this device was enabled in Transfa Settings and
+      // issues a fresh session only after the device biometric succeeds.
+      final user = await ref
+          .read(deviceFeaturesRepositoryProvider)
+          .biometricLogin(await DeviceIdentity().getOrCreate());
+      ref.read(currentUserProvider.notifier).state = user;
+      final destination = unlockAppAndTakePendingRoute(ref);
+      if (mounted) context.go(destination);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
+    } finally {
+      if (mounted) setState(() => _biometricLoading = false);
+    }
   }
 
   @override
@@ -1102,11 +1140,10 @@ class _WelcomeHomePhoneScreenState extends State<WelcomeHomePhoneScreen> {
                   ),
                   const SizedBox(width: 18),
                   _BottomSquare(
-                    label: 'Unlock\nwith Face',
-                    onTap: validPhone
-                        ? () =>
-                              context.push(Routes.faceShotUnlock, extra: phone)
-                        : () {},
+                    label: 'Unlock\nTransfer',
+                    onTap: _biometricLoading
+                        ? () {}
+                        : _unlockWithDeviceBiometrics,
                     child: SvgPicture.asset(
                       Assets.faceId,
                       width: 30,
