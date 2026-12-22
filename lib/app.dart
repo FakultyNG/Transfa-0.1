@@ -10,6 +10,7 @@ import 'core/router/route_persistence.dart';
 import 'core/router/routes.dart';
 import 'core/router/notification_navigation.dart';
 import 'core/security/app_lock_state.dart';
+import 'core/security/user_snapshot.dart';
 import 'core/theme/app_theme.dart';
 import 'data/models/user.dart';
 import 'data/notifications/push_notification_service.dart';
@@ -56,7 +57,11 @@ class _TransfaAppState extends ConsumerState<TransfaApp>
         ref.invalidate(unreadSupportCountProvider);
         ref.invalidate(supportTicketsProvider);
       }
-      if (user == null) return;
+      if (user == null) {
+        unawaited(clearUserSnapshot());
+        return;
+      }
+      unawaited(writeUserSnapshot(user));
       unawaited(push.activate());
     });
   }

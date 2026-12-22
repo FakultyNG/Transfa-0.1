@@ -32,6 +32,7 @@ class DashboardScreen extends ConsumerStatefulWidget {
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   bool _addMoneyClicked = false;
   Timer? _unreadPoller;
+  String? _preloadedAvatarUrl;
 
   @override
   void initState() {
@@ -39,6 +40,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     _unreadPoller = Timer.periodic(const Duration(seconds: 15), (_) {
       ref.invalidate(notificationsProvider);
       ref.invalidate(unreadSupportCountProvider);
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final avatarUrl = ref.read(currentUserProvider)?.avatarUrl?.trim();
+    if (avatarUrl == null ||
+        avatarUrl.isEmpty ||
+        avatarUrl == _preloadedAvatarUrl) {
+      return;
+    }
+    _preloadedAvatarUrl = avatarUrl;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(precacheImage(NetworkImage(avatarUrl), context));
     });
   }
 
@@ -560,6 +576,8 @@ class _ProfileImage extends StatelessWidget {
     return Image.network(
       url!,
       fit: BoxFit.cover,
+      cacheWidth: 160,
+      filterQuality: FilterQuality.low,
       errorBuilder: (_, _, _) =>
           const Icon(Icons.person_rounded, color: Colors.white, size: 34),
     );

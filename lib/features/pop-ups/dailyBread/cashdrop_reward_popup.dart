@@ -8,7 +8,7 @@ import 'cashdrop_reward_config.dart';
 class CashDropRewardPopup extends StatefulWidget {
   final CashDropRewardConfig config;
   final VoidCallback? onDone;
-  final VoidCallback? onAddHome;
+  final Future<void> Function()? onAddHome;
   final String? receiverNameOverride;
   final String? receiverAvatarUrlOverride;
 
@@ -327,7 +327,7 @@ class _CashDropRewardPopupState extends State<CashDropRewardPopup>
         padding: const EdgeInsets.all(12),
         child: Center(
           child: GestureDetector(
-            onTap: widget.onAddHome,
+            onTap: () => widget.onAddHome?.call(),
             child: Container(
               height: 62,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),

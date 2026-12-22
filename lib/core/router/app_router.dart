@@ -167,14 +167,20 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       slideRoute(Routes.dailyBread, const DailyBreadPage()),
       GoRoute(
         path: Routes.residenceAdd,
-        pageBuilder: (context, state) => buildPageWithTransition(
-          ResidencePage(
-            config: ResidenceConfig.add(),
-            onEditAddress: () =>
-                context.push(Routes.residenceAdd), // TODO: address editor
-            onLearnMore: () => context.push(Routes.location),
-          ),
-        ),
+        pageBuilder: (context, state) {
+          final onSaved = state.extra is VoidCallback
+              ? state.extra as VoidCallback
+              : null;
+          return buildPageWithTransition(
+            ResidencePage(
+              config: ResidenceConfig.add(),
+              onEditAddress: () =>
+                  context.push(Routes.residenceAdd), // TODO: address editor
+              onLearnMore: () => context.push(Routes.location),
+              onSaved: onSaved,
+            ),
+          );
+        },
       ),
       GoRoute(
         path: Routes.residenceMy,

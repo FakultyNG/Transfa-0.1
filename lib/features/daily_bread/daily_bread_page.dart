@@ -389,11 +389,22 @@ class DailyBreadPage extends ConsumerWidget {
     required String rewardSubtitle,
     String? rewardMessage,
   }) {
-    final config = CashDropRewardConfig.grocery(
-      rewardTitle: rewardTitle,
-      rewardSubtitle: rewardSubtitle,
-      rewardMessage: rewardMessage,
-    );
+    final config = bread.residence.exists
+        ? CashDropRewardConfig(
+            type: CashDropRewardType.grocery,
+            rewardTitle: rewardTitle,
+            rewardSubtitle: rewardSubtitle,
+            rewardMessage:
+                rewardMessage ??
+                'We\'ll deliver to your home 🏡\nKeep using CashDrop every day.',
+            receiverName: user?.fullName ?? 'User',
+            receiverImageUrl: user?.avatarUrl,
+          )
+        : CashDropRewardConfig.grocery(
+            rewardTitle: rewardTitle,
+            rewardSubtitle: rewardSubtitle,
+            rewardMessage: rewardMessage,
+          );
     _showRewardPopup(
       context,
       user,
@@ -404,7 +415,27 @@ class DailyBreadPage extends ConsumerWidget {
               .read(dailyBreadProvider.notifier)
               .confirmResidence(bread.grocery.items.first.id);
         }
-        if (context.mounted) context.push(Routes.residenceAdd);
+        if (!context.mounted) return;
+
+        final saved = await context.push<bool>(
+          Routes.residenceAdd,
+          extra: () => context.pop(true),
+        );
+        if (!context.mounted || saved != true) return;
+
+        await ref.read(dailyBreadProvider.notifier).refresh();
+        if (!context.mounted) return;
+        final updatedBread = await ref.read(dailyBreadProvider.future);
+        if (!context.mounted) return;
+        _openGrocery(
+          context,
+          ref,
+          user,
+          updatedBread,
+          rewardTitle: rewardTitle,
+          rewardSubtitle: rewardSubtitle,
+          rewardMessage: rewardMessage,
+        );
       },
     );
   }
@@ -467,7 +498,7 @@ class DailyBreadPage extends ConsumerWidget {
     BuildContext context,
     AppUser? user,
     CashDropRewardConfig config, {
-    VoidCallback? onAddHome,
+    Future<void> Function()? onAddHome,
     VoidCallback? onDone,
   }) {
     showGeneralDialog<void>(
@@ -482,9 +513,9 @@ class DailyBreadPage extends ConsumerWidget {
           receiverNameOverride: user?.fullName ?? 'User',
           receiverAvatarUrlOverride: user?.avatarUrl,
           onDone: onDone ?? () => Navigator.of(dialogContext).pop(),
-          onAddHome: () {
+          onAddHome: () async {
             Navigator.of(dialogContext).pop();
-            onAddHome?.call();
+            await onAddHome?.call();
           },
         );
       },

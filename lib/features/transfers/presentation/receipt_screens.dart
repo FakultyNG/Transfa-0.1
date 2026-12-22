@@ -60,7 +60,7 @@ class _ReceiptUniversalScreenState
         await SharePlus.instance.share(
           ShareParams(
             text:
-                'Transfa receipt\n${AppFormat.ngn(tx.amount)}\n${widget.args!.recipientName}\nReference: ${tx.reference ?? tx.id}',
+                'Transfa receipt\n${AppFormat.ngn(tx.amount)}\n${widget.args!.recipientName}\nReference: ${tx.userFacingReference}',
           ),
         );
       });
@@ -401,7 +401,7 @@ class _ReceiptInReviewScreenState extends ConsumerState<ReceiptInReviewScreen> {
     final details =
         'Amount: ${AppFormat.ngn(tx?.amount ?? 250000)}; '
         'Sender: ${tx?.counterpartyName ?? 'Janelle Hickinson'}; '
-        'Reference: ${tx?.reference ?? tx?.id ?? 'pending'}; '
+        'Reference: ${tx?.userFacingReference ?? 'pending'}; '
         'Message: $memo';
     return _ReceiptPage(
       amount: AppFormat.ngn(tx?.amount ?? 250000),
@@ -451,7 +451,7 @@ class _ReceiptInReviewScreenState extends ConsumerState<ReceiptInReviewScreen> {
       bankName: tx?.bankName ?? 'GTBank',
       accountNumber: tx?.counterpartyAccount ?? '—',
       createdAt: tx?.createdAt,
-      transactionReference: tx?.reference ?? tx?.id,
+      transactionReference: tx?.userFacingReference,
     );
   }
 }
@@ -635,9 +635,9 @@ class _TransferReceiptScreenState extends ConsumerState<TransferReceiptScreen> {
       bankName: widget.bankName,
       accountNumber: widget.accountNumber,
       createdAt: transaction.createdAt,
-      transactionReference: transaction.reference ?? transaction.id,
+      transactionReference: transaction.userFacingReference,
       supportMessage:
-          'I need help with transaction ${transaction.reference ?? transaction.id}: '
+          'I need help with transaction ${transaction.userFacingReference}: '
           '${received ? 'received from' : 'sent to'} ${widget.recipientName}, '
           '${AppFormat.ngn(transaction.amount)}, status ${transaction.status.name}.',
     );

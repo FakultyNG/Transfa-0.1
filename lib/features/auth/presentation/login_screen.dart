@@ -58,7 +58,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Future<void> _biometricLogin() async {
     setState(() => _loading = true);
     try {
-      final authenticated = await LocalAuthentication().authenticate(
+      final localAuth = LocalAuthentication();
+      if (!await localAuth.canCheckBiometrics ||
+          !await localAuth.isDeviceSupported()) {
+        throw StateError('Device biometrics are not available.');
+      }
+      final authenticated = await localAuth.authenticate(
         localizedReason: 'Log in to Transfa',
         biometricOnly: true,
       );
@@ -129,21 +134,34 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           const SizedBox(height: 20),
           PrimaryButton(label: 'Log in', loading: _loading, onPressed: _submit),
           const SizedBox(height: 12),
-          AsyncActionButton(
-            onPressed: _biometricLogin,
-            loadingChild: const SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.5,
-                color: AppColors.primary,
-              ),
-            ),
-            child: OutlinedButton.icon(
-              onPressed: null, // AsyncActionButton handles the tap
-              icon: const Icon(Icons.fingerprint_rounded),
-              label: const Text('Use biometrics'),
-            ),
+          Consumer(
+            builder: (context, ref, child) {
+              final biometric = ref.watch(biometricStatusProvider);
+              final enabled = biometric.value?.enabled == true;
+              if (!enabled) {
+                return OutlinedButton.icon(
+                  onPressed: null,
+                  icon: const Icon(Icons.fingerprint_rounded),
+                  label: const Text('Unlock Transfa'),
+                );
+              }
+              return AsyncActionButton(
+                onPressed: _biometricLogin,
+                loadingChild: const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: AppColors.primary,
+                  ),
+                ),
+                child: OutlinedButton.icon(
+                  onPressed: null,
+                  icon: const Icon(Icons.fingerprint_rounded),
+                  label: const Text('Unlock Transfa'),
+                ),
+              );
+            },
           ),
         ],
       ),

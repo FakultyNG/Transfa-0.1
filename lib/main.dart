@@ -12,8 +12,14 @@ import 'data/repositories/repositories.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp();
-  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  // Push notifications are optional at startup. A missing or stale Firebase
+  // plist must not prevent the wallet from opening in a TestFlight build.
+  try {
+    await Firebase.initializeApp();
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  } catch (error) {
+    debugPrint('Firebase startup initialization skipped: $error');
+  }
 
   await Connectivity().checkConnectivity();
 

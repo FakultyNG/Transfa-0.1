@@ -8,7 +8,15 @@ import Flutter
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     
-    let controller: FlutterViewController = window?.rootViewController as! FlutterViewController
+    if let controller = window?.rootViewController as? FlutterViewController {
+      configureSettingsChannels(for: controller)
+    }
+
+    GeneratedPluginRegistrant.register(with: self)
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  func configureSettingsChannels(for controller: FlutterViewController) {
     let wifiChannel = FlutterMethodChannel(name: "app.settings/wifi", binaryMessenger: controller.binaryMessenger)
     let cellularChannel = FlutterMethodChannel(name: "app.settings/cellular", binaryMessenger: controller.binaryMessenger)
     
@@ -44,7 +52,5 @@ import Flutter
       }
     }
     
-    GeneratedPluginRegistrant.register(with: self)
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 }

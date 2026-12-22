@@ -15,12 +15,14 @@ class ResidencePage extends ConsumerStatefulWidget {
   final ResidenceConfig config;
   final VoidCallback? onEditAddress;
   final VoidCallback? onLearnMore;
+  final VoidCallback? onSaved;
 
   const ResidencePage({
     super.key,
     required this.config,
     this.onEditAddress,
     this.onLearnMore,
+    this.onSaved,
   });
 
   @override
@@ -758,7 +760,11 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
       await Future<void>.delayed(Duration.zero);
 
       if (!mounted) return;
-      context.push(Routes.residenceMy);
+      if (widget.onSaved != null) {
+        widget.onSaved!.call();
+      } else {
+        context.push(Routes.residenceMy);
+      }
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(
