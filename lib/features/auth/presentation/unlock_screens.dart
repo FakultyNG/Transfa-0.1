@@ -1140,10 +1140,11 @@ class _WelcomeHomePhoneScreenState
                   ),
                   const SizedBox(width: 18),
                   _BottomSquare(
-                    label: 'Unlock\nTransfer',
-                    onTap: _biometricLoading
-                        ? () {}
-                        : _unlockWithDeviceBiometrics,
+                    label: 'Unlock',
+                    onTap: validPhone
+                        ? () =>
+                              context.push(Routes.faceShotUnlock, extra: phone)
+                        : () {},
                     child: SvgPicture.asset(
                       Assets.faceId,
                       width: 30,
