@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/router/routes.dart';
 import '../../../core/security/app_lock_state.dart'; // ← ADD THIS
@@ -118,7 +119,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             ] else
               const Padding(
                 padding: EdgeInsets.only(top: 24),
-                child: CircularProgressIndicator(),
+                child: AnimatedDottedLoader(),
               ),
           ],
         ),

@@ -162,6 +162,11 @@ class Assets {
   static const Nonbank = '$_img/Nonbank.png';
   static const SharingOrange = '$_img/SharingOrange.svg';
   static const AccountName = '$_img/AccountName.svg';
+  static const ContinueRed = '$_icon/ContinueRed.svg';
+  static const CashDropGreen = '$_icon/CashDropGreen.svg';
+  static const CashStackgreen = '$_icon/Cash Stack.svg';
+  static const Group = '$_img/Group.svg';
+  static const GroupPNG = '$_img/GroupPng.png';
 
   // ---------- Bubbles ----------
   static const redBubble = '$_icon/redBubbles.svg';
@@ -221,6 +226,7 @@ class Assets {
   static const toggleOn = '$_icon/toggleOn.svg';
   static const toggleOff = '$_icon/toggleOff.svg';
   static const memoGrey = '$_icon/memoGrey.svg';
+  static const DeletePasscode = "$_icon/DeletePasscode.svg";
 
   // ---------- Photos ----------
   static const magic = '$_img/magic_payma.jpg';

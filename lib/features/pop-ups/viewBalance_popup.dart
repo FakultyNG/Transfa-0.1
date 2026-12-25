@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/constants/assets.dart';
 import '../../../core/utils/formatters.dart';
@@ -548,12 +549,7 @@ class _ViewBalancePopupState extends State<ViewBalancePopup>
                     ? const SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.2,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            Colors.white,
-                          ),
-                        ),
+                        child: AnimatedDottedLoader(radius: 7),
                       )
                     : const Text(
                         'Try again',

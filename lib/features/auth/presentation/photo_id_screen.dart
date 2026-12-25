@@ -5,6 +5,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/constants/assets.dart';
 import '../../../core/router/routes.dart';
@@ -815,10 +816,7 @@ class _PhotoUploadTile extends StatelessWidget {
                     const SizedBox(
                       width: 56,
                       height: 56,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 3,
-                        color: Color(0xFF1A1A1A),
-                      ),
+                      child: AnimatedDottedLoader(radius: 24),
                     )
                   else
                     Container(

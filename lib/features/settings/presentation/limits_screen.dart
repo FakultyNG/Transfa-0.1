@@ -38,7 +38,7 @@ class LimitsScreen extends ConsumerWidget {
         ref.watch(profileProvider).valueOrNull?.accountTier ?? 'citizen';
     return Scaffold(
       backgroundColor: const Color(0xFFEEEEF1),
-      body: SafeArea(
+      body: SafeArea(bottom: false,
         child: Stack(
           children: [
             ListView(
@@ -201,11 +201,12 @@ class LimitsScreen extends ConsumerWidget {
                   planVerified,
                   onTap: planVerified
                       ? null
-                      : () => context.push(
-                          Routes.supportChat,
-                          extra:
-                              'I want to upgrade my limits to the Prime tier',
-                        ),
+                      : () {
+                          context.push<bool>(
+                            Routes.residenceAdd,
+                            extra: () => context.pop(true),
+                          );
+                        },
                 ),
                 const SizedBox(height: 10),
                 _VerificationOption('Face Shot', Assets.faceIDRound, true),

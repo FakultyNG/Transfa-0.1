@@ -6,6 +6,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:transfa/shared/widgets/pay_confirm_bubble.dart';
 
 import '../../../core/constants/assets.dart';
 import '../../../core/router/routes.dart';
@@ -71,6 +72,14 @@ class _PaySheetState extends ConsumerState<PaySheet> {
 
   bool get _isCashDrop => ref.read(transferDraftProvider).isCashDropTransfer;
   bool get _isBusy => _loading || _isResolvingAccount || _isAuthorizing;
+  bool get _paymentFieldsFilled {
+    final amount = double.tryParse(widget.amount.replaceAll(',', '')) ?? 0;
+    return amount > 0 &&
+        _selectedAccountNumber.trim().isNotEmpty &&
+        _selectedRecipientName.trim().isNotEmpty &&
+        _quote != null &&
+        (_isCashDrop || _selectedBankModel != null);
+  }
 
   double get _totalAmount {
     final amount = double.tryParse(widget.amount.replaceAll(',', '')) ?? 0;
@@ -313,6 +322,7 @@ class _PaySheetState extends ConsumerState<PaySheet> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      elevation: 0,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(45)),
       ),
@@ -506,6 +516,10 @@ class _PaySheetState extends ConsumerState<PaySheet> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(45)),
+      ),
       barrierColor: Colors.black.withValues(alpha: 0.5),
       builder: (sheetContext) => InsufficientMoneySheet(
         amount: amount.toStringAsFixed(2),
@@ -711,7 +725,7 @@ class _PaySheetState extends ConsumerState<PaySheet> {
   Widget build(BuildContext context) {
     return Container(
       height: (MediaQuery.of(context).size.height * 0.7),
-      padding: const EdgeInsets.all(10),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: const Color(0xFFFCFCFB).withValues(alpha: 0.5),
         borderRadius: const BorderRadius.only(
@@ -719,94 +733,302 @@ class _PaySheetState extends ConsumerState<PaySheet> {
           topRight: Radius.circular(45),
         ),
       ),
-      child: ClipRRect(
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(45),
-          topRight: Radius.circular(45),
-        ),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-          child: Material(
-            color: Colors.transparent,
-            child: Stack(
-              children: [
-                AbsorbPointer(
-                  absorbing: _isBusy,
-                  child: Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-                        child: Row(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Material(
+          color: Colors.transparent,
+          child: Stack(
+            children: [
+              AbsorbPointer(
+                absorbing: _isBusy,
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: Colors.black,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            alignment: Alignment.center,
+                            child: const TransfaMark(size: 16, white: true),
+                          ),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Text(
+                              'Transfa',
+                              style: TextStyle(
+                                fontFamily: 'Roboto',
+                                fontWeight: FontWeight.w500,
+                                fontSize: 24,
+                                letterSpacing: 0.02,
+                                color: Colors.black,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 40, height: 40),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                        physics: const BouncingScrollPhysics(),
+                        child: Column(
                           children: [
                             Container(
-                              width: 40,
-                              height: 40,
+                              height: 62,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
                               decoration: BoxDecoration(
-                                color: Colors.black,
-                                borderRadius: BorderRadius.circular(12),
+                                color: const Color(0xFFFCFCFB),
+                                borderRadius: BorderRadius.circular(35),
                               ),
-                              alignment: Alignment.center,
-                              child: const TransfaMark(size: 16, white: true),
-                            ),
-                            const SizedBox(width: 10),
-                            const Expanded(
-                              child: Text(
-                                'Transfa',
-                                style: TextStyle(
-                                  fontFamily: 'Roboto',
-                                  fontWeight: FontWeight.w500,
-                                  fontSize: 24,
-                                  letterSpacing: 0.02,
-                                  color: Colors.black,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 40, height: 40),
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                          physics: const BouncingScrollPhysics(),
-                          child: Column(
-                            children: [
-                              Container(
-                                height: 62,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFCFCFB),
-                                  borderRadius: BorderRadius.circular(35),
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    const Text(
-                                      'To:',
-                                      style: TextStyle(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  const Text(
+                                    'To:',
+                                    style: TextStyle(
+                                      fontFamily: 'Roboto',
+                                      fontWeight: FontWeight.w400,
+                                      fontSize: 17,
+                                      letterSpacing: 0.02,
+                                      color: Color(0xFF8A8A8C),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _accountController,
+                                      keyboardType: TextInputType.number,
+                                      maxLength: _isCashDrop ? 15 : 10,
+                                      inputFormatters: [
+                                        FilteringTextInputFormatter.digitsOnly,
+                                      ],
+                                      onChanged: _isCashDrop
+                                          ? null
+                                          : _accountChanged,
+                                      readOnly: _isCashDrop,
+                                      style: const TextStyle(
                                         fontFamily: 'Roboto',
                                         fontWeight: FontWeight.w400,
                                         fontSize: 17,
                                         letterSpacing: 0.02,
-                                        color: Color(0xFF8A8A8C),
+                                        color: Colors.black,
+                                      ),
+                                      decoration: InputDecoration(
+                                        counterText: '',
+                                        hintText: _isCashDrop
+                                            ? 'Transfer phone number...'
+                                            : 'Account number...',
+                                        border: InputBorder.none,
+                                        isDense: true,
                                       ),
                                     ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
+                                  ),
+                                  GestureDetector(
+                                    key: const Key(
+                                      'pay-sheet-recipient-picker',
+                                    ),
+                                    onTap: _chooseRecipient,
+                                    child: SizedBox(
+                                      width: 30,
+                                      height: 30,
+                                      child: SvgPicture.asset(
+                                        Assets.AccountName,
+                                        height: 30,
+                                        width: 30,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+
+                            if (!_isCashDrop)
+                              GestureDetector(
+                                onTap: _chooseLiveBank,
+                                child: Opacity(
+                                  opacity: _isResolvingAccount ? 0.7 : 1.0,
+                                  child: Container(
+                                    height: 62,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFCFCFB),
+                                      borderRadius: BorderRadius.circular(35),
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: [
+                                        if (_selectedBank.isNotEmpty)
+                                          BankLogo(
+                                            bankName: _selectedBank,
+                                            bankCode: _selectedBankModel?.code,
+                                            size: 30,
+                                          )
+                                        else
+                                          Container(
+                                            width: 30,
+                                            height: 30,
+                                            decoration: BoxDecoration(
+                                              gradient: _selectedBank.isNotEmpty
+                                                  ? LinearGradient(
+                                                      begin:
+                                                          Alignment.topCenter,
+                                                      end: Alignment
+                                                          .bottomCenter,
+                                                      colors: [
+                                                        _selectedBankGradient1 ??
+                                                            const Color(
+                                                              0xFFFFFFFF,
+                                                            ),
+                                                        _selectedBankGradient2 ??
+                                                            const Color(
+                                                              0xFFFFFFFF,
+                                                            ),
+                                                      ],
+                                                    )
+                                                  : const LinearGradient(
+                                                      begin:
+                                                          Alignment.topCenter,
+                                                      end: Alignment
+                                                          .bottomCenter,
+                                                      colors: [
+                                                        Color(0xFF07B826),
+                                                        Color(0xFF4EE659),
+                                                      ],
+                                                    ),
+                                              borderRadius:
+                                                  BorderRadius.circular(35),
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: _getBankIcon(),
+                                          ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            _selectedBank.isEmpty
+                                                ? 'Bank Center'
+                                                : _selectedBank,
+                                            style: TextStyle(
+                                              fontFamily: 'Roboto',
+                                              fontWeight: FontWeight.w400,
+                                              fontSize: 17,
+                                              letterSpacing: 0.02,
+                                              color: _selectedBank.isEmpty
+                                                  ? const Color(0xFF8A8A8C)
+                                                  : Colors.black,
+                                            ),
+                                          ),
+                                        ),
+                                        SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: _isResolvingAccount
+                                              ? const AnimatedDottedLoader(
+                                                  dotCount: 8,
+                                                  radius: 10,
+                                                  dotSize: 3,
+                                                  activeColor: Color(
+                                                    0xFF07B826,
+                                                  ),
+                                                  animationDuration: Duration(
+                                                    milliseconds: 900,
+                                                  ),
+                                                )
+                                              : SvgPicture.asset(
+                                                  Assets.context,
+                                                  width: 12,
+                                                  height: 16,
+                                                ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 20),
+
+                            Container(
+                              height: 105,
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFCFCFB),
+                                borderRadius: BorderRadius.circular(30),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Send',
+                                    style: TextStyle(
+                                      fontFamily: 'Roboto',
+                                      fontWeight: FontWeight.w400,
+                                      fontSize: 17,
+                                      letterSpacing: 0.02,
+                                      color: Color(0xFF8A8A8C),
+                                    ),
+                                  ),
+                                  RichText(
+                                    text: TextSpan(
+                                      children: [
+                                        TextSpan(
+                                          text:
+                                              '${widget.currency.symbol}${widget.amount}',
+                                          style: AppTypography.displayLarge
+                                              .copyWith(
+                                                color: Colors.black,
+                                                fontSize: 30,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+
+                            Container(
+                              height: 62,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFCFCFB),
+                                borderRadius: BorderRadius.circular(35),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  SizedBox(
+                                    width: 30,
+                                    height: 30,
+                                    child: SvgPicture.asset(Assets.memo),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 16,
+                                      ),
                                       child: TextField(
-                                        controller: _accountController,
-                                        keyboardType: TextInputType.number,
-                                        maxLength: _isCashDrop ? 15 : 10,
-                                        inputFormatters: [
-                                          FilteringTextInputFormatter
-                                              .digitsOnly,
-                                        ],
-                                        onChanged: _isCashDrop
-                                            ? null
-                                            : _accountChanged,
-                                        readOnly: _isCashDrop,
+                                        controller: _memoController,
+                                        onChanged: _onMemoChanged,
+                                        textAlignVertical:
+                                            TextAlignVertical.center,
                                         style: const TextStyle(
                                           fontFamily: 'Roboto',
                                           fontWeight: FontWeight.w400,
@@ -814,215 +1036,104 @@ class _PaySheetState extends ConsumerState<PaySheet> {
                                           letterSpacing: 0.02,
                                           color: Colors.black,
                                         ),
-                                        decoration: InputDecoration(
-                                          counterText: '',
-                                          hintText: _isCashDrop
-                                              ? 'Transfer phone number...'
-                                              : 'Account number...',
+                                        decoration: const InputDecoration(
+                                          hintText: "What's the money for?",
+                                          hintStyle: TextStyle(
+                                            fontFamily: 'Roboto',
+                                            fontWeight: FontWeight.w400,
+                                            fontSize: 17,
+                                            letterSpacing: 0.02,
+                                            color: Color(0xFF8A8A8C),
+                                          ),
                                           border: InputBorder.none,
                                           isDense: true,
+                                          contentPadding: EdgeInsets.zero,
                                         ),
                                       ),
                                     ),
-                                    GestureDetector(
-                                      key: const Key(
-                                        'pay-sheet-recipient-picker',
-                                      ),
-                                      onTap: _chooseRecipient,
-                                      child: SizedBox(
-                                        width: 30,
-                                        height: 30,
-                                        child: SvgPicture.asset(
-                                          Assets.AccountName,
-                                          height: 30,
-                                          width: 30,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 20),
+                            ),
+                            const SizedBox(height: 20),
 
-                              if (!_isCashDrop)
-                                GestureDetector(
-                                  onTap: _chooseLiveBank,
-                                  child: Opacity(
-                                    opacity: _isResolvingAccount ? 0.7 : 1.0,
-                                    child: Container(
-                                      height: 62,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFFCFCFB),
-                                        borderRadius: BorderRadius.circular(35),
-                                      ),
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.center,
+                            Container(
+                              height: 62,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFCFCFB),
+                                borderRadius: BorderRadius.circular(35),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    width: 30,
+                                    height: 30,
+                                    decoration: BoxDecoration(
+                                      color: Colors.black,
+                                      borderRadius: BorderRadius.circular(35),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: const TransfaMark(
+                                      size: 12,
+                                      white: true,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: RichText(
+                                      text: TextSpan(
                                         children: [
-                                          if (_selectedBank.isNotEmpty)
-                                            BankLogo(
-                                              bankName: _selectedBank,
-                                              bankCode:
-                                                  _selectedBankModel?.code,
-                                              size: 30,
-                                            )
-                                          else
-                                            Container(
-                                              width: 30,
-                                              height: 30,
-                                              decoration: BoxDecoration(
-                                                gradient:
-                                                    _selectedBank.isNotEmpty
-                                                    ? LinearGradient(
-                                                        begin:
-                                                            Alignment.topCenter,
-                                                        end: Alignment
-                                                            .bottomCenter,
-                                                        colors: [
-                                                          _selectedBankGradient1 ??
-                                                              const Color(
-                                                                0xFFFFFFFF,
-                                                              ),
-                                                          _selectedBankGradient2 ??
-                                                              const Color(
-                                                                0xFFFFFFFF,
-                                                              ),
-                                                        ],
-                                                      )
-                                                    : const LinearGradient(
-                                                        begin:
-                                                            Alignment.topCenter,
-                                                        end: Alignment
-                                                            .bottomCenter,
-                                                        colors: [
-                                                          Color(0xFF07B826),
-                                                          Color(0xFF4EE659),
-                                                        ],
-                                                      ),
-                                                borderRadius:
-                                                    BorderRadius.circular(35),
-                                              ),
-                                              alignment: Alignment.center,
-                                              child: _getBankIcon(),
+                                          TextSpan(
+                                            text:
+                                                '${widget.currency.symbol}${(ref.watch(walletProvider).valueOrNull?.ngnBalance ?? 0).toStringAsFixed(0)}',
+                                            style: AppTypography.body.copyWith(
+                                              color: Colors.grey,
+                                              fontSize: 17,
+                                              fontWeight: FontWeight.w300,
                                             ),
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                            child: Text(
-                                              _selectedBank.isEmpty
-                                                  ? 'Bank Center'
-                                                  : _selectedBank,
-                                              style: TextStyle(
-                                                fontFamily: 'Roboto',
-                                                fontWeight: FontWeight.w400,
-                                                fontSize: 17,
-                                                letterSpacing: 0.02,
-                                                color: _selectedBank.isEmpty
-                                                    ? const Color(0xFF8A8A8C)
-                                                    : Colors.black,
-                                              ),
-                                            ),
-                                          ),
-                                          SizedBox(
-                                            width: 20,
-                                            height: 20,
-                                            child: _isResolvingAccount
-                                                ? const AnimatedDottedLoader(
-                                                    dotCount: 8,
-                                                    radius: 10,
-                                                    dotSize: 3,
-                                                    activeColor: Color(
-                                                      0xFF07B826,
-                                                    ),
-                                                    animationDuration: Duration(
-                                                      milliseconds: 900,
-                                                    ),
-                                                  )
-                                                : SvgPicture.asset(
-                                                    Assets.context,
-                                                    width: 12,
-                                                    height: 16,
-                                                  ),
                                           ),
                                         ],
                                       ),
                                     ),
                                   ),
-                                ),
-                              const SizedBox(height: 20),
-
-                              Container(
-                                height: 105,
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFCFCFB),
-                                  borderRadius: BorderRadius.circular(30),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'Send',
-                                      style: TextStyle(
-                                        fontFamily: 'Roboto',
-                                        fontWeight: FontWeight.w400,
-                                        fontSize: 17,
-                                        letterSpacing: 0.02,
-                                        color: Color(0xFF8A8A8C),
-                                      ),
-                                    ),
-                                    RichText(
-                                      text: TextSpan(
-                                        children: [
-                                          TextSpan(
-                                            text:
-                                                '${widget.currency.symbol}${widget.amount}',
-                                            style: AppTypography.displayLarge
-                                                .copyWith(
-                                                  color: Colors.black,
-                                                  fontSize: 30,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                ],
                               ),
-                              const SizedBox(height: 20),
+                            ),
+                            const SizedBox(height: 20),
 
-                              Container(
-                                height: 62,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFCFCFB),
-                                  borderRadius: BorderRadius.circular(35),
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    SizedBox(
-                                      width: 30,
-                                      height: 30,
-                                      child: SvgPicture.asset(Assets.memo),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFCFCFB),
+                                borderRadius: BorderRadius.circular(30),
+                              ),
+                              child: Column(
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 8,
                                     ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 16,
+                                    child: Row(
+                                      children: [
+                                        const Expanded(
+                                          child: Text(
+                                            'Transaction Fee',
+                                            style: TextStyle(
+                                              fontFamily: 'Roboto',
+                                              fontWeight: FontWeight.w400,
+                                              fontSize: 17,
+                                              letterSpacing: 0.02,
+                                              color: Color(0xFF8A8A8C),
+                                            ),
+                                          ),
                                         ),
-                                        child: TextField(
-                                          controller: _memoController,
-                                          onChanged: _onMemoChanged,
-                                          textAlignVertical:
-                                              TextAlignVertical.center,
+                                        Text(
+                                          '${widget.currency.symbol}${_transactionFee.toStringAsFixed(2)}',
                                           style: const TextStyle(
                                             fontFamily: 'Roboto',
                                             fontWeight: FontWeight.w400,
@@ -1030,142 +1141,24 @@ class _PaySheetState extends ConsumerState<PaySheet> {
                                             letterSpacing: 0.02,
                                             color: Colors.black,
                                           ),
-                                          decoration: const InputDecoration(
-                                            hintText:
-                                                "Message: What's the money for?",
-                                            hintStyle: TextStyle(
-                                              fontFamily: 'Roboto',
-                                              fontWeight: FontWeight.w400,
-                                              fontSize: 17,
-                                              letterSpacing: 0.02,
-                                              color: Color(0xFF8A8A8C),
-                                            ),
-                                            border: InputBorder.none,
-                                            isDense: true,
-                                            contentPadding: EdgeInsets.zero,
-                                          ),
                                         ),
-                                      ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 20),
-
-                              Container(
-                                height: 62,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFCFCFB),
-                                  borderRadius: BorderRadius.circular(35),
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    Container(
-                                      width: 30,
-                                      height: 30,
-                                      decoration: BoxDecoration(
-                                        color: Colors.black,
-                                        borderRadius: BorderRadius.circular(35),
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: const TransfaMark(
-                                        size: 12,
-                                        white: true,
-                                      ),
+                                  ),
+                                  const Divider(
+                                    height: 1,
+                                    color: Color(0xFFF0F0F0),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 8,
                                     ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: RichText(
-                                        text: TextSpan(
-                                          children: [
-                                            TextSpan(
-                                              text:
-                                                  '${widget.currency.symbol}${(ref.watch(walletProvider).valueOrNull?.ngnBalance ?? 0).toStringAsFixed(0)}',
-                                              style: AppTypography.body
-                                                  .copyWith(
-                                                    color: Colors.grey,
-                                                    fontSize: 17,
-                                                    fontWeight: FontWeight.w300,
-                                                  ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 20),
-
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFCFCFB),
-                                  borderRadius: BorderRadius.circular(30),
-                                ),
-                                child: Column(
-                                  children: [
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 8,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          const Expanded(
-                                            child: Text(
-                                              'Transaction Fee',
-                                              style: TextStyle(
-                                                fontFamily: 'Roboto',
-                                                fontWeight: FontWeight.w400,
-                                                fontSize: 17,
-                                                letterSpacing: 0.02,
-                                                color: Color(0xFF8A8A8C),
-                                              ),
-                                            ),
-                                          ),
-                                          Text(
-                                            '${widget.currency.symbol}${_transactionFee.toStringAsFixed(2)}',
-                                            style: const TextStyle(
-                                              fontFamily: 'Roboto',
-                                              fontWeight: FontWeight.w400,
-                                              fontSize: 17,
-                                              letterSpacing: 0.02,
-                                              color: Colors.black,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const Divider(
-                                      height: 1,
-                                      color: Color(0xFFF0F0F0),
-                                    ),
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 8,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          const Expanded(
-                                            child: Text(
-                                              'Total',
-                                              style: TextStyle(
-                                                fontFamily: 'Roboto',
-                                                fontWeight: FontWeight.w500,
-                                                fontSize: 17,
-                                                letterSpacing: 0.02,
-                                                color: Colors.black,
-                                              ),
-                                            ),
-                                          ),
-                                          Text(
-                                            '${widget.currency.symbol}${_totalAmount.toStringAsFixed(2)}',
-                                            style: const TextStyle(
+                                    child: Row(
+                                      children: [
+                                        const Expanded(
+                                          child: Text(
+                                            'Total',
+                                            style: TextStyle(
                                               fontFamily: 'Roboto',
                                               fontWeight: FontWeight.w500,
                                               fontSize: 17,
@@ -1173,103 +1166,96 @@ class _PaySheetState extends ConsumerState<PaySheet> {
                                               color: Colors.black,
                                             ),
                                           ),
-                                        ],
+                                        ),
+                                        Text(
+                                          '${widget.currency.symbol}${_totalAmount.toStringAsFixed(2)}',
+                                          style: const TextStyle(
+                                            fontFamily: 'Roboto',
+                                            fontWeight: FontWeight.w500,
+                                            fontSize: 17,
+                                            letterSpacing: 0.02,
+                                            color: Colors.black,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+
+                            GestureDetector(
+                              onTap: _isBusy ? null : _confirmTransfer,
+                              child: Container(
+                                width: double.infinity,
+                                height: 150,
+                                padding: const EdgeInsets.all(30),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    if (_isBusy)
+                                      const SizedBox(
+                                        width: 58,
+                                        height: 58,
+                                        child: Center(
+                                          child: AnimatedDottedLoader(
+                                            dotCount: 8,
+                                            radius: 20,
+                                            dotSize: 4,
+                                            activeColor: Color(0xFF07B826),
+                                            animationDuration: Duration(
+                                              milliseconds: 900,
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      PayConfirmBubble(
+                                        active: _paymentFieldsFilled,
+                                      ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      _isBusy
+                                          ? 'Please wait…'
+                                          : 'Touch to Confirm',
+                                      style: const TextStyle(
+                                        fontFamily: 'Roboto',
+                                        fontWeight: FontWeight.w400,
+                                        fontSize: 17,
+                                        letterSpacing: 0.02,
+                                        color: Colors.black,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                              const SizedBox(height: 20),
-
-                              GestureDetector(
-                                onTap: _isBusy ? null : _confirmTransfer,
-                                child: Container(
-                                  width: double.infinity,
-                                  height: 150,
-                                  padding: const EdgeInsets.all(30),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      if (_isBusy)
-                                        const SizedBox(
-                                          width: 58,
-                                          height: 58,
-                                          child: Center(
-                                            child: AnimatedDottedLoader(
-                                              dotCount: 8,
-                                              radius: 20,
-                                              dotSize: 4,
-                                              activeColor: Color(0xFF07B826),
-                                              animationDuration: Duration(
-                                                milliseconds: 900,
-                                              ),
-                                            ),
-                                          ),
-                                        )
-                                      else
-                                        Container(
-                                          width: 58,
-                                          height: 58,
-                                          decoration: BoxDecoration(
-                                            border: Border.all(
-                                              color: Colors.black.withValues(
-                                                alpha: 0.3,
-                                              ),
-                                              width: 3,
-                                            ),
-                                            borderRadius: BorderRadius.circular(
-                                              58,
-                                            ),
-                                          ),
-                                        ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        _isBusy
-                                            ? 'Please wait…'
-                                            : 'Touch to Confirm',
-                                        style: const TextStyle(
-                                          fontFamily: 'Roboto',
-                                          fontWeight: FontWeight.w400,
-                                          fontSize: 17,
-                                          letterSpacing: 0.02,
-                                          color: Colors.black,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 20),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(height: 20),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                Positioned(
-                  top: 10,
-                  right: 10,
-                  child: GestureDetector(
-                    onTap: () => Navigator.pop(context),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFCFCFB).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(35),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.close_rounded,
-                        size: 20,
-                        color: Colors.black,
-                      ),
+              ),
+              Positioned(
+                top: 20,
+                right: 20,
+                child: GestureDetector(
+                  onTap: () => Navigator.pop(context),
+                  child: const SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 20,
+                      color: Colors.black,
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

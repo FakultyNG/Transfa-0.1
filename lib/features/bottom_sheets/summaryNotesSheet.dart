@@ -71,19 +71,20 @@ class _SummaryNotesSheetState extends State<SummaryNotesSheet> {
 
     return Container(
       height: (MediaQuery.of(context).size.height * 0.7),
-      padding: const EdgeInsets.all(20),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFFFCFCFB).withOpacity(0.5),
+        color: const Color(0xFFFCFCFB).withValues(alpha: 0.5),
         borderRadius: const BorderRadius.only(
           topLeft: Radius.circular(45),
           topRight: Radius.circular(45),
         ),
       ),
-      child: ClipRRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-          child: Material(
-            color: Colors.transparent,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Material(
+          color: Colors.transparent,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
             child: Column(
               children: [
                 // Navigation Header

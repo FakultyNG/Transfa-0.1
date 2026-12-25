@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -26,7 +27,7 @@ class TransactionDetailsScreen extends ConsumerWidget {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Scaffold(
             backgroundColor: AppColors.background,
-            body: Center(child: CircularProgressIndicator()),
+            body: Center(child: AnimatedDottedLoader()),
           );
         }
         final transaction = snapshot.data;

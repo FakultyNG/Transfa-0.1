@@ -811,7 +811,7 @@ class _ReceiptPage extends StatelessWidget {
     final inReview = supportMemo != null;
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
+      body: SafeArea(bottom: false,
         child: Stack(
           children: [
             ListView(

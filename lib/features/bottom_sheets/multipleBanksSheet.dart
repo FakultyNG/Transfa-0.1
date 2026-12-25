@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
+import 'package:transfa/shared/widgets/pay_confirm_bubble.dart';
 import '../../../core/constants/assets.dart';
 import '../../../shared/widgets/transfa_logo.dart';
 
@@ -105,19 +106,20 @@ class _MultipleBanksSheetState extends State<MultipleBanksSheet> {
 
     return Container(
       height: (MediaQuery.of(context).size.height * 0.7),
-      padding: const EdgeInsets.all(20),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFFFCFCFB).withOpacity(0.5),
+        color: const Color(0xFFFCFCFB).withValues(alpha: 0.5),
         borderRadius: const BorderRadius.only(
           topLeft: Radius.circular(45),
           topRight: Radius.circular(45),
         ),
       ),
-      child: ClipRRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-          child: Material(
-            color: Colors.transparent,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Material(
+          color: Colors.transparent,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
             child: Column(
               children: [
                 // Fixed Header
@@ -150,17 +152,12 @@ class _MultipleBanksSheetState extends State<MultipleBanksSheet> {
                       ),
                       GestureDetector(
                         onTap: () => Navigator.pop(context),
-                        child: Container(
+                        child: const SizedBox(
                           width: 40,
                           height: 40,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFCFCFB).withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(35),
-                          ),
-                          alignment: Alignment.center,
-                          child: const Icon(
+                          child: Icon(
                             Icons.close_rounded,
-                            size: 16,
+                            size: 20,
                             color: Colors.black,
                           ),
                         ),
@@ -394,7 +391,7 @@ class _MultipleBanksSheetState extends State<MultipleBanksSheet> {
                                       color: Colors.black,
                                     ),
                                     decoration: const InputDecoration(
-                                      hintText: "Memo: what's the money for?",
+                                      hintText: "What's the money for?",
                                       hintStyle: TextStyle(
                                         fontFamily: 'Roboto',
                                         fontWeight: FontWeight.w400,
@@ -541,51 +538,53 @@ class _MultipleBanksSheetState extends State<MultipleBanksSheet> {
                                 thickness: 1,
                                 color: Color(0x08000000),
                               ),
-                              // Dispute Protection
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 16,
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Expanded(
-                                      child: Text(
-                                        'Dispute Protection',
-                                        style: TextStyle(
-                                          fontFamily: 'Roboto',
-                                          fontWeight: FontWeight.w400,
-                                          fontSize: 17,
-                                          letterSpacing: 0.02,
-                                          color: Color(0xFF8A8A8C),
+                              if (_disputeProtection > 0) ...[
+                                // Dispute Protection
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 16,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Expanded(
+                                        child: Text(
+                                          'Dispute Protection',
+                                          style: TextStyle(
+                                            fontFamily: 'Roboto',
+                                            fontWeight: FontWeight.w400,
+                                            fontSize: 17,
+                                            letterSpacing: 0.02,
+                                            color: Color(0xFF8A8A8C),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    RichText(
-                                      text: TextSpan(
-                                        children: [
-                                          TextSpan(
-                                            text:
-                                                '$symbol${_getMainAmount(_disputeProtection)}',
-                                            style: const TextStyle(
-                                              fontFamily: 'Roboto',
-                                              fontWeight: FontWeight.w400,
-                                              fontSize: 17,
-                                              letterSpacing: 0.02,
-                                              color: Colors.black,
+                                      RichText(
+                                        text: TextSpan(
+                                          children: [
+                                            TextSpan(
+                                              text:
+                                                  '$symbol${_getMainAmount(_disputeProtection)}',
+                                              style: const TextStyle(
+                                                fontFamily: 'Roboto',
+                                                fontWeight: FontWeight.w400,
+                                                fontSize: 17,
+                                                letterSpacing: 0.02,
+                                                color: Colors.black,
+                                              ),
                                             ),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const Divider(
-                                height: 1,
-                                thickness: 1,
-                                color: Color(0x08000000),
-                              ),
+                                const Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: Color(0x08000000),
+                                ),
+                              ],
                               // Total
                               Padding(
                                 padding: const EdgeInsets.symmetric(
@@ -641,17 +640,7 @@ class _MultipleBanksSheetState extends State<MultipleBanksSheet> {
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Container(
-                                  width: 58,
-                                  height: 58,
-                                  decoration: BoxDecoration(
-                                    border: Border.all(
-                                      color: Colors.black.withOpacity(0.3),
-                                      width: 3,
-                                    ),
-                                    borderRadius: BorderRadius.circular(58),
-                                  ),
-                                ),
+                                PayConfirmBubble(),
                                 const SizedBox(height: 6),
                                 const Text(
                                   'Touch to Confirm',

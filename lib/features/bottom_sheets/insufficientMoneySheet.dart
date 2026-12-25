@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:transfa/shared/widgets/pay_confirm_bubble.dart';
 import '../../../core/constants/assets.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_typography.dart';
@@ -49,7 +50,11 @@ class _InsufficientMoneySheetState extends State<InsufficientMoneySheet> {
 
   double get _totalAmount {
     final amount = double.tryParse(widget.amount.replaceAll(',', '')) ?? 0;
-    return amount + widget.transactionFee + widget.stampDuty;
+    final disputeProtection = _isUSD ? widget.disputeProtection : 0;
+    return amount +
+        widget.transactionFee +
+        widget.stampDuty +
+        disputeProtection;
   }
 
   String _formatAmount(double amount) =>
@@ -61,6 +66,14 @@ class _InsufficientMoneySheetState extends State<InsufficientMoneySheet> {
   }
 
   bool get _isUSD => widget.currency == AmountCurrency.usd;
+  bool get _paymentFieldsFilled {
+    final amount = double.tryParse(widget.amount.replaceAll(',', '')) ?? 0;
+    return amount > 0 &&
+        widget.recipientName.trim().isNotEmpty &&
+        widget.accountNumber.trim().isNotEmpty &&
+        widget.bankName.trim().isNotEmpty &&
+        _userBalance >= _totalAmount;
+  }
 
   @override
   void initState() {
@@ -125,19 +138,10 @@ class _InsufficientMoneySheetState extends State<InsufficientMoneySheet> {
         ),
         GestureDetector(
           onTap: () => Navigator.pop(context),
-          child: Container(
+          child: const SizedBox(
             width: 40,
             height: 40,
-            decoration: BoxDecoration(
-              color: const Color(0xFFFCFCFB).withOpacity(0.1),
-              borderRadius: BorderRadius.circular(35),
-            ),
-            alignment: Alignment.center,
-            child: const Icon(
-              Icons.close_rounded,
-              size: 16,
-              color: Colors.black,
-            ),
+            child: Icon(Icons.close_rounded, size: 20, color: Colors.black),
           ),
         ),
       ],
@@ -484,10 +488,11 @@ class _InsufficientMoneySheetState extends State<InsufficientMoneySheet> {
             onTap: _showStampDutyPopup,
             child: _buildStampDutyRow(),
           )
-        else
+        else if (widget.disputeProtection > 0)
           _buildSummaryRow('Dispute Protection', widget.disputeProtection),
 
-        const Divider(height: 1, thickness: 1, color: Color(0x08000000)),
+        if (!_isUSD || widget.disputeProtection > 0)
+          const Divider(height: 1, thickness: 1, color: Color(0x08000000)),
         _buildSummaryRow('Total', _totalAmount, bold: true),
       ],
     ),
@@ -615,17 +620,7 @@ class _InsufficientMoneySheetState extends State<InsufficientMoneySheet> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              border: Border.all(
-                color: Colors.black.withOpacity(0.3),
-                width: 3,
-              ),
-              borderRadius: BorderRadius.circular(58),
-            ),
-          ),
+          PayConfirmBubble(active: _paymentFieldsFilled),
           const SizedBox(height: 6),
           const Text(
             'Touch to Confirm',
@@ -646,19 +641,20 @@ class _InsufficientMoneySheetState extends State<InsufficientMoneySheet> {
   Widget build(BuildContext context) {
     return Container(
       height: (MediaQuery.of(context).size.height * 0.7),
-      padding: const EdgeInsets.all(20),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFFFCFCFB).withOpacity(0.5),
+        color: const Color(0xFFFCFCFB).withValues(alpha: 0.5),
         borderRadius: const BorderRadius.only(
           topLeft: Radius.circular(45),
           topRight: Radius.circular(45),
         ),
       ),
-      child: ClipRRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-          child: Material(
-            color: Colors.transparent,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Material(
+          color: Colors.transparent,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
             child: Column(
               children: [
                 _buildHeader(),

@@ -68,7 +68,7 @@ class _TransfaAccountPreviewPopupState extends State<TransfaAccountPreviewPopup>
               onTap: () {},
               child: Container(
                 width: 366,
-                height: 570,
+                height: 605,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(56),
                   boxShadow: [
@@ -237,7 +237,7 @@ class _FaceShotAvatar extends StatelessWidget {
 
       child: CircleAvatar(
         radius: 30,
-        backgroundImage: AssetImage( imageUrl ?? Assets.magic),
+        backgroundImage: AssetImage(imageUrl ?? Assets.magic),
         backgroundColor: Colors.grey,
       ),
     );

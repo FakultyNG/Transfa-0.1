@@ -8,6 +8,7 @@ import 'package:transfa/features/bottom_sheets/multipleAccountsSheet.dart';
 import 'package:transfa/features/transfers/presentation/choose_bank_screen.dart';
 import 'package:transfa/features/transfers/presentation/choose_country_screen.dart';
 import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
+import 'package:transfa/shared/widgets/pay_confirm_bubble.dart';
 import '../../../core/constants/assets.dart';
 import '../../../shared/widgets/transfa_logo.dart';
 import '../../../data/mock_api/currency.dart';
@@ -73,6 +74,16 @@ class _SendDollarsSheetState extends State<SendDollarsSheet> {
   String _selectedBankLogo = '';
   AmountCurrency _selectedCurrency = AmountCurrency.usd;
 
+  bool get _paymentFieldsFilled =>
+      (double.tryParse(widget.amount.replaceAll(',', '')) ?? 0) > 0 &&
+      widget.accountNumber.trim().isNotEmpty &&
+      widget.accountName.trim().isNotEmpty &&
+      widget.bankAddress.trim().isNotEmpty &&
+      _selectedBankName.trim().isNotEmpty &&
+      _selectedCountry.trim().isNotEmpty &&
+      _routingController.text.trim().isNotEmpty &&
+      _swiftController.text.trim().isNotEmpty;
+
   double get _totalAmount {
     final amount = double.tryParse(widget.amount.replaceAll(',', '')) ?? 0;
     return amount + widget.transactionFee;
@@ -126,10 +137,12 @@ class _SendDollarsSheetState extends State<SendDollarsSheet> {
 
   void _onRoutingInfoChanged(String value) {
     widget.onRoutingInfo(value);
+    setState(() {});
   }
 
   void _onSwiftInfoChanged(String value) {
     widget.onSwiftInfo(value);
+    setState(() {});
   }
 
   void _showSwiftPopup() {
@@ -169,6 +182,7 @@ class _SendDollarsSheetState extends State<SendDollarsSheet> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      elevation: 0,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.only(
           topLeft: Radius.circular(45),
@@ -200,6 +214,13 @@ class _SendDollarsSheetState extends State<SendDollarsSheet> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(45),
+          topRight: Radius.circular(45),
+        ),
+      ),
       barrierColor: Colors.black.withOpacity(0.2),
       builder: (context) => InsufficientMoneySheet(
         amount: widget.amount,
@@ -306,19 +327,20 @@ class _SendDollarsSheetState extends State<SendDollarsSheet> {
 
     return Container(
       height: (MediaQuery.of(context).size.height * 0.7),
-      padding: const EdgeInsets.all(20),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFFFCFCFB).withOpacity(0.5),
+        color: const Color(0xFFFCFCFB).withValues(alpha: 0.5),
         borderRadius: const BorderRadius.only(
           topLeft: Radius.circular(45),
           topRight: Radius.circular(45),
         ),
       ),
-      child: ClipRRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-          child: Material(
-            color: Colors.transparent,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Material(
+          color: Colors.transparent,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
             child: Column(
               children: [
                 // Fixed Header
@@ -351,17 +373,12 @@ class _SendDollarsSheetState extends State<SendDollarsSheet> {
                       ),
                       GestureDetector(
                         onTap: () => Navigator.pop(context),
-                        child: Container(
+                        child: const SizedBox(
                           width: 40,
                           height: 40,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFCFCFB).withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(35),
-                          ),
-                          alignment: Alignment.center,
-                          child: const Icon(
+                          child: Icon(
                             Icons.close_rounded,
-                            size: 16,
+                            size: 20,
                             color: Colors.black,
                           ),
                         ),
@@ -945,17 +962,7 @@ class _SendDollarsSheetState extends State<SendDollarsSheet> {
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Container(
-                                  width: 58,
-                                  height: 58,
-                                  decoration: BoxDecoration(
-                                    border: Border.all(
-                                      color: Colors.black.withOpacity(0.3),
-                                      width: 3,
-                                    ),
-                                    borderRadius: BorderRadius.circular(58),
-                                  ),
-                                ),
+                                PayConfirmBubble(active: _paymentFieldsFilled),
                                 const SizedBox(height: 6),
                                 const Text(
                                   'Touch to Confirm',

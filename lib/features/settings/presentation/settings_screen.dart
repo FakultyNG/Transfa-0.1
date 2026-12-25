@@ -28,7 +28,7 @@ class SettingsScreen extends ConsumerWidget {
     final fullName = user?.fullName.trim() ?? '';
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
+      body: SafeArea(bottom: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 80, 20, 20),
           child: Column(
@@ -42,8 +42,8 @@ class SettingsScreen extends ConsumerWidget {
                     height: 60,
 
                     alignment: Alignment.center,
-                    child: SvgPicture.asset(
-                      Assets.settingsBadge,
+                    child: Image.asset(
+                      Assets.settingsHome,
                       width: 60,
                       height: 60,
                       fit: BoxFit.contain,

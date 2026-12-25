@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_contacts/flutter_contacts.dart' as device_contacts;
 import 'package:go_router/go_router.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/constants/assets.dart';
 import '../../../core/theme/app_colors.dart';
@@ -203,7 +204,7 @@ class _RecipientPickerScreenState extends ConsumerState<RecipientPickerScreen> {
         : 'Who do you want to pay?';
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
+      body: SafeArea(bottom: false,
         child: Stack(
           children: [
             ListView(
@@ -278,7 +279,7 @@ class _RecipientPickerScreenState extends ConsumerState<RecipientPickerScreen> {
         ],
       ),
       const SizedBox(height: 14),
-      if (loading) const Center(child: CircularProgressIndicator()),
+      if (loading) const Center(child: AnimatedDottedLoader()),
       if (!loading && _error != null)
         Padding(
           padding: const EdgeInsets.all(20),

@@ -323,7 +323,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.unlockPasscode,
         pageBuilder: (context, state) => buildPageWithTransition(
-          UnlockPasscodeScreen(phoneNumber: state.extra as String?),
+          UnlockPasscodeScreen(
+            phoneNumber: state.extra as String?,
+            dismissOnUnlock: state.uri.queryParameters['resume'] == '1',
+          ),
         ),
       ),
       slideRoute(Routes.payPasscode, const PayPasscodeScreen()),

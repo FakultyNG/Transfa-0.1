@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 import '../../../core/constants/assets.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/error_messages.dart';
@@ -31,13 +32,6 @@ class ChooseBankScreen extends ConsumerStatefulWidget {
 class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
   final TextEditingController _search = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
-  final ScrollController _scrollController = ScrollController();
-  final Map<int, GlobalKey> _rowKeys = {};
-
-  /// `ValueNotifier` so only the two rows whose "isCentered" status flips
-  /// rebuild — not all 52.
-  final ValueNotifier<int?> _centeredIndex = ValueNotifier<int?>(null);
-  bool _centeredUpdateScheduled = false;
 
   String _query = '';
   List<_Bank> _all = const [];
@@ -65,7 +59,6 @@ class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
       final q = _search.text.trim();
       if (q != _query) setState(() => _query = q);
     });
-    _scrollController.addListener(_onScroll);
     Future.microtask(() async {
       await Future.wait([_loadBanks(), _loadSuggestions()]);
     });
@@ -81,49 +74,9 @@ class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
 
   @override
   void dispose() {
-    _scrollController.removeListener(_onScroll);
-    _scrollController.dispose();
-    _centeredIndex.dispose();
     _search.dispose();
     _searchFocus.dispose();
     super.dispose();
-  }
-
-  /// Throttled to one call per frame — protects the UI thread from being
-  /// flooded with `setState` calls during a fast drag.
-  void _onScroll() {
-    if (_centeredUpdateScheduled) return;
-    _centeredUpdateScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _centeredUpdateScheduled = false;
-      _updateCenteredIndex();
-    });
-  }
-
-  void _updateCenteredIndex() {
-    if (!mounted || _rowKeys.isEmpty) return;
-    final viewportHeight = MediaQuery.of(context).size.height;
-    final viewportCenter = viewportHeight / 2;
-    int? closestIndex;
-    double closestDelta = double.infinity;
-
-    _rowKeys.forEach((index, key) {
-      final ctx = key.currentContext;
-      if (ctx == null) return;
-      final box = ctx.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) return;
-      final position = box.localToGlobal(Offset.zero);
-      final rowCenter = position.dy + box.size.height / 2;
-      final delta = (rowCenter - viewportCenter).abs();
-      if (delta < closestDelta) {
-        closestDelta = delta;
-        closestIndex = index;
-      }
-    });
-
-    // Updating a ValueNotifier doesn't trigger a rebuild of this widget —
-    // only the listeners (the two affected rows) rebuild.
-    _centeredIndex.value = closestIndex;
   }
 
   Future<void> _loadBanks() async {
@@ -269,11 +222,10 @@ class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
     final searching = _query.isNotEmpty;
     return Scaffold(
       backgroundColor: const Color(0xFFEFEFF1),
-      body: SafeArea(
+      body: SafeArea(bottom: false,
         child: Stack(
           children: [
             ListView(
-              controller: _scrollController,
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 140),
               children: [
                 const _HeroCard(),
@@ -289,7 +241,7 @@ class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
                     children: [
                       Padding(
                         padding: EdgeInsets.symmetric(vertical: 24),
-                        child: Center(child: CircularProgressIndicator()),
+                        child: Center(child: AnimatedDottedLoader()),
                       ),
                     ],
                   ),
@@ -305,7 +257,6 @@ class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
                       for (var i = 0; i < _suggestions.length; i++)
                         _BankRow(
                           bank: _suggestions[i],
-                          highlighted: i == 0,
                           showDivider: i < _suggestions.length - 1,
                           onTap: () => _pick(_suggestions[i]),
                         ),
@@ -363,7 +314,7 @@ class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
       child: _loading
           ? const Padding(
               padding: EdgeInsets.symmetric(vertical: 32),
-              child: Center(child: CircularProgressIndicator()),
+              child: Center(child: AnimatedDottedLoader()),
             )
           : _error != null
           ? Padding(
@@ -403,19 +354,11 @@ class _ChooseBankScreenState extends ConsumerState<ChooseBankScreen> {
               physics: const NeverScrollableScrollPhysics(),
               padding: EdgeInsets.zero,
               itemCount: filtered.length,
-              itemBuilder: (context, i) {
-                final key = _rowKeys.putIfAbsent(i, () => GlobalKey());
-                return KeyedSubtree(
-                  key: key,
-                  child: _BankRow(
-                    bank: filtered[i],
-                    index: i,
-                    centeredIndex: _centeredIndex,
-                    showDivider: i < filtered.length - 1,
-                    onTap: () => _pick(filtered[i]),
-                  ),
-                );
-              },
+              itemBuilder: (context, i) => _BankRow(
+                bank: filtered[i],
+                showDivider: i < filtered.length - 1,
+                onTap: () => _pick(filtered[i]),
+              ),
             ),
     );
   }
@@ -627,28 +570,17 @@ class _GroupedCard extends StatelessWidget {
 }
 
 // ============================================================
-//  Bank row — hover + scroll-centered highlight (perf-safe)
+//  Bank row — dim hover and tap feedback
 // ============================================================
 
-/// Bank row with hover + scroll-centered highlight.
-///
-/// `centeredIndex` is a `ValueNotifier<int?>` — the parent screen updates
-/// it from a throttled scroll listener. Each row only rebuilds when the
-/// notifier value changes, and `ValueListenableBuilder` limits the rebuild
-/// to that row.
+/// Bank row with dim hover and tap feedback.
 class _BankRow extends StatefulWidget {
   final _Bank bank;
-  final int? index;
-  final ValueNotifier<int?>? centeredIndex;
-  final bool highlighted;
   final bool showDivider;
   final VoidCallback onTap;
   const _BankRow({
     required this.bank,
     required this.onTap,
-    this.index,
-    this.centeredIndex,
-    this.highlighted = false,
     this.showDivider = false,
   });
 
@@ -658,31 +590,26 @@ class _BankRow extends StatefulWidget {
 
 class _BankRowState extends State<_BankRow> {
   bool _hovered = false;
+  bool _pressed = false;
 
-  static const _activeTint = Color(0xFFE5E5E7);
+  static const _interactionTint = Color(0x26E5E5E7);
 
   @override
   Widget build(BuildContext context) {
-    final bank = widget.bank;
-    final body = _buildRowBody(context, bank);
-
-    // Only rows with a `centeredIndex` participate in the scroll highlight.
-    if (widget.centeredIndex == null) {
-      return _wrapRow(body, isCentered: false);
-    }
-    return ValueListenableBuilder<int?>(
-      valueListenable: widget.centeredIndex!,
-      builder: (context, center, _) {
-        final isCentered = center == widget.index;
-        return _wrapRow(body, isCentered: isCentered);
-      },
-    );
+    return _wrapRow(_buildRowBody(context, widget.bank));
   }
 
-  Widget _wrapRow(Widget body, {required bool isCentered}) {
-    final tinted = widget.highlighted || isCentered || _hovered
-        ? _activeTint
-        : null;
+  void _handleTap() {
+    widget.onTap();
+    Future<void>.delayed(const Duration(milliseconds: 160), () {
+      if (mounted) setState(() => _pressed = false);
+    });
+  }
+
+  Widget _wrapRow(Widget body) {
+    final tint = _pressed || _hovered
+        ? _interactionTint
+        : Colors.transparent;
 
     return Column(
       children: [
@@ -692,30 +619,28 @@ class _BankRowState extends State<_BankRow> {
             onEnter: (_) => setState(() => _hovered = true),
             onExit: (_) => setState(() => _hovered = false),
             cursor: SystemMouseCursors.click,
-            child: Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(28),
-              child: InkWell(
-                onTap: widget.onTap,
-                borderRadius: BorderRadius.circular(28),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 140),
-                  curve: Curves.easeOut,
-                  decoration: BoxDecoration(
-                    color: tinted ?? Colors.transparent,
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  child: body,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (_) => setState(() => _pressed = true),
+              onTapCancel: () => setState(() => _pressed = false),
+              onTap: _handleTap,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 140),
+                curve: Curves.easeOut,
+                decoration: BoxDecoration(
+                  color: tint,
+                  borderRadius: BorderRadius.circular(28),
                 ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: body,
               ),
             ),
           ),
         ),
-        if (widget.showDivider && !widget.highlighted)
+        if (widget.showDivider)
           Padding(
             padding: const EdgeInsets.only(left: 72, right: 18),
             child: Container(

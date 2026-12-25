@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 import '../../../data/mock_api/currency.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
@@ -218,6 +219,10 @@ class _TransferConfirmScreenState extends ConsumerState<TransferConfirmScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(45)),
+      ),
       barrierColor: Colors.black.withValues(alpha: 0.5),
       builder: (sheetContext) => InsufficientMoneySheet(
         amount: amount.toStringAsFixed(2),
@@ -284,9 +289,7 @@ class _TransferConfirmScreenState extends ConsumerState<TransferConfirmScreen> {
     final draft = ref.watch(transferDraftProvider);
     final q = draft.quote;
     if (q == null) {
-      return const AppScaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const AppScaffold(body: Center(child: AnimatedDottedLoader()));
     }
     final isUsd = q.currency == TxCurrency.usd;
     final sendingLabel = isUsd

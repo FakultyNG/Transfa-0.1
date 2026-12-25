@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/constants/assets.dart';
 import '../../../core/router/notification_navigation.dart';
@@ -93,7 +94,7 @@ class NotificationsScreen extends ConsumerWidget {
                         ),
                         notifications.when(
                           loading: () => const SliverFillRemaining(
-                            child: Center(child: CircularProgressIndicator()),
+                            child: Center(child: AnimatedDottedLoader()),
                           ),
                           error: (error, _) => SliverFillRemaining(
                             child: Center(
@@ -242,10 +243,7 @@ class _DonePillSpinner extends StatelessWidget {
         child: const SizedBox(
           width: 22,
           height: 22,
-          child: CircularProgressIndicator(
-            strokeWidth: 2.5,
-            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-          ),
+          child: AnimatedDottedLoader(),
         ),
       ),
     );

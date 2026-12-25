@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:ui';
 
 import 'package:camera/camera.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:local_auth/local_auth.dart';
-import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 import 'package:transfa/shared/widgets/async_action_button.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -18,6 +18,7 @@ import '../../../data/repositories/repositories.dart';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/constants/assets.dart';
 import '../../../shared/widgets/pill_button.dart';
@@ -35,9 +36,9 @@ class _LockscreenShell extends StatelessWidget {
   final int filled;
   final ValueChanged<String> onKey;
   final VoidCallback onBack;
+  final VoidCallback? onBiometric;
   final Widget? leftButton;
   final Widget? rightButton;
-  final Widget? middleButton;
   final bool busy;
 
   const _LockscreenShell({
@@ -46,9 +47,9 @@ class _LockscreenShell extends StatelessWidget {
     required this.filled,
     required this.onKey,
     required this.onBack,
+    this.onBiometric,
     this.leftButton,
     this.rightButton,
-    this.middleButton,
     this.busy = false,
   });
 
@@ -62,22 +63,7 @@ class _LockscreenShell extends StatelessWidget {
           children: [
             header,
             const SizedBox(height: 26),
-            if (busy)
-              const SizedBox(
-                height: 16,
-                child: Center(
-                  child: SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                    ),
-                  ),
-                ),
-              )
-            else
-              _Dots(length: length, filled: filled),
+            _Dots(length: length, filled: filled),
             const SizedBox(height: 22),
             Opacity(
               opacity: busy ? 0.4 : 1.0,
@@ -86,21 +72,17 @@ class _LockscreenShell extends StatelessWidget {
                 child: _Keypad(
                   onTap: onKey,
                   onBack: onBack,
-                  showBack: filled > 0,
+                  onBiometric: onBiometric,
                 ),
               ),
             ),
             const Spacer(),
-            if (middleButton != null) ...[
-              middleButton!,
-              const SizedBox(height: 14),
-            ],
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Flexible(child: leftButton ?? const SizedBox()),
+                leftButton ?? const SizedBox(),
                 const SizedBox(width: 12),
-                Flexible(child: rightButton ?? const SizedBox()),
+                rightButton ?? const SizedBox(),
               ],
             ),
           ],
@@ -140,12 +122,8 @@ class _Dots extends StatelessWidget {
 class _Keypad extends StatelessWidget {
   final ValueChanged<String> onTap;
   final VoidCallback onBack;
-  final bool showBack;
-  const _Keypad({
-    required this.onTap,
-    required this.onBack,
-    required this.showBack,
-  });
+  final VoidCallback? onBiometric;
+  const _Keypad({required this.onTap, required this.onBack, this.onBiometric});
 
   Widget _row(List<String> keys) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 8),
@@ -170,20 +148,50 @@ class _Keypad extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              const SizedBox(width: 78),
+              SizedBox(
+                width: 78,
+                height: 78,
+                child: onBiometric == null
+                    ? null
+                    : Semantics(
+                        button: true,
+                        label: 'Unlock with biometrics',
+                        child: IconButton(
+                          key: const Key('unlock-biometric'),
+                          onPressed: onBiometric,
+                          icon: SvgPicture.asset(
+                            Assets.faceId,
+                            width: 34,
+                            height: 34,
+                            colorFilter: const ColorFilter.mode(
+                              Colors.white,
+                              BlendMode.srcIn,
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
               KeypadButton(digit: '0', onTap: () => onTap('0')),
               SizedBox(
                 width: 78,
-                child: showBack
-                    ? IconButton(
-                        onPressed: onBack,
-                        icon: const Icon(
-                          Icons.backspace_outlined,
-                          color: Colors.white,
-                          size: 26,
-                        ),
-                      )
-                    : const SizedBox.shrink(),
+                height: 78,
+                child: Semantics(
+                  button: true,
+                  label: 'Delete passcode digit',
+                  child: IconButton(
+                    key: const Key('unlock-delete'),
+                    onPressed: onBack,
+                    icon: SvgPicture.asset(
+                      Assets.DeletePasscode,
+                      width: 40,
+                      height: 40,
+                      colorFilter: const ColorFilter.mode(
+                        Colors.white,
+                        BlendMode.srcIn,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
@@ -202,19 +210,29 @@ class _PillTextButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        height: 44,
-        width: 500,
-        padding: const EdgeInsets.symmetric(horizontal: 22),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.18),
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.30)),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          label,
-          style: AppTypography.body.copyWith(color: Colors.white, fontSize: 16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          child: Container(
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 15),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.30)),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              style: AppTypography.body.copyWith(
+                color: Colors.white,
+                fontSize: 16,
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -263,9 +281,17 @@ class _RedCancelPill extends StatelessWidget {
 }
 
 class UnlockPasscodeScreen extends ConsumerStatefulWidget {
-  const UnlockPasscodeScreen({super.key, this.phoneNumber});
+  const UnlockPasscodeScreen({
+    super.key,
+    this.phoneNumber,
+    this.dismissOnUnlock = false,
+  });
 
   final String? phoneNumber;
+
+  /// When true, unlocking pops this screen and reveals the existing navigation
+  /// stack, preserving the exact page, popup, or bottom sheet state.
+  final bool dismissOnUnlock;
 
   @override
   ConsumerState<UnlockPasscodeScreen> createState() =>
@@ -275,8 +301,37 @@ class UnlockPasscodeScreen extends ConsumerStatefulWidget {
 class _UnlockPasscodeScreenState extends ConsumerState<UnlockPasscodeScreen> {
   String _code = '';
   bool _loading = false;
+  bool _autoBiometricAttempted = false;
 
-  Future<void> _unlockWithBiometrics() async {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_attemptAutomaticBiometricUnlock());
+    });
+  }
+
+  @override
+  void dispose() {
+    if (widget.dismissOnUnlock) {
+      ref.read(unlockOverlayActiveProvider.notifier).state = false;
+    }
+    super.dispose();
+  }
+
+  Future<void> _attemptAutomaticBiometricUnlock() async {
+    if (_autoBiometricAttempted || !mounted) return;
+    _autoBiometricAttempted = true;
+    try {
+      final status = await ref.read(biometricStatusProvider.future);
+      if (!mounted || !status.enabled || _loading || _code.isNotEmpty) return;
+      await _unlockWithBiometrics(showErrors: false);
+    } catch (_) {
+      // Status lookup failures fall back to passcode entry.
+    }
+  }
+
+  Future<void> _unlockWithBiometrics({bool showErrors = true}) async {
     if (_loading) return;
     setState(() => _loading = true);
     try {
@@ -300,8 +355,7 @@ class _UnlockPasscodeScreenState extends ConsumerState<UnlockPasscodeScreen> {
       // is still valid before protected UI is exposed.
       final user = await ref.read(authRepositoryProvider).getProfile();
       ref.read(currentUserProvider.notifier).state = user;
-      final destination = unlockAppAndTakePendingRoute(ref);
-      if (mounted) context.go(destination);
+      _completeUnlock();
     } on ApiException catch (error) {
       if (error.statusCode == 401 || error.statusCode == 403) {
         await ref.read(sessionStoreProvider).clear();
@@ -316,15 +370,29 @@ class _UnlockPasscodeScreenState extends ConsumerState<UnlockPasscodeScreen> {
         }
         return;
       }
-      rethrow;
+      if (!mounted || !showErrors) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || !showErrors) return;
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _completeUnlock() {
+    final pending = ref.read(pendingAuthenticatedRouteProvider);
+    final destination = unlockAppAndTakePendingRoute(ref);
+    if (!mounted) return;
+    if (widget.dismissOnUnlock && pending == null && context.canPop()) {
+      context.pop();
+      return;
+    }
+    context.go(destination);
   }
 
   Future<void> _tap(String d) async {
@@ -346,8 +414,7 @@ class _UnlockPasscodeScreenState extends ConsumerState<UnlockPasscodeScreen> {
         }
         final user = await repository.login(phone, _code);
         ref.read(currentUserProvider.notifier).state = user;
-        final destination = unlockAppAndTakePendingRoute(ref);
-        if (mounted) context.go(destination);
+        _completeUnlock();
       } catch (error) {
         if (!mounted) return;
         setState(() => _code = '');
@@ -379,15 +446,33 @@ class _UnlockPasscodeScreenState extends ConsumerState<UnlockPasscodeScreen> {
             width: 28,
           ),
           const SizedBox(height: 14),
-          Text(
-            _loading ? 'Unlocking…' : 'Unlock with Your\nTransfa Passcode',
-            textAlign: TextAlign.center,
-            style: AppTypography.heading.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w400,
-              fontSize: 22,
+          if (_loading)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  'Unlocking',
+                  style: AppTypography.heading.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w400,
+                    fontSize: 22,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                const AnimatedDottedLoader(),
+              ],
+            )
+          else
+            Text(
+              'Unlock with Your\nTransfa Passcode',
+              textAlign: TextAlign.center,
+              style: AppTypography.heading.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w400,
+                fontSize: 22,
+              ),
             ),
-          ),
         ],
       ),
       length: 5,
@@ -404,17 +489,12 @@ class _UnlockPasscodeScreenState extends ConsumerState<UnlockPasscodeScreen> {
         label: 'Forgot Passcode',
         onTap: () => context.push(Routes.recoveryStartkey),
       ),
-      middleButton: ref
-          .watch(biometricStatusProvider)
-          .maybeWhen(
-            data: (status) => status.enabled
-                ? _PillTextButton(
-                    label: 'Unlock Transfa with biometrics',
-                    onTap: _unlockWithBiometrics,
-                  )
-                : null,
-            orElse: () => null,
-          ),
+      onBiometric:
+          ref
+              .watch(biometricStatusProvider)
+              .maybeWhen(data: (status) => status.enabled, orElse: () => false)
+          ? () => _unlockWithBiometrics()
+          : null,
     );
   }
 }
@@ -619,13 +699,23 @@ class _PayKeypad extends StatelessWidget {
               KeypadButton(digit: '0', onTap: () => onTap('0')),
               SizedBox(
                 width: 78,
+                height: 78,
                 child: showBack
-                    ? IconButton(
-                        onPressed: onBack,
-                        icon: const Icon(
-                          Icons.backspace_outlined,
-                          color: Colors.white,
-                          size: 26,
+                    ? Semantics(
+                        button: true,
+                        label: 'Delete passcode digit',
+                        child: IconButton(
+                          key: const Key('pay-delete'),
+                          onPressed: onBack,
+                          icon: SvgPicture.asset(
+                            Assets.DeletePasscode,
+                            width: 40,
+                            height: 40,
+                            colorFilter: const ColorFilter.mode(
+                              Colors.white,
+                              BlendMode.srcIn,
+                            ),
+                          ),
                         ),
                       )
                     : const SizedBox.shrink(),
@@ -827,7 +917,9 @@ class _FaceShotUnlockScreenState extends ConsumerState<FaceShotUnlockScreen>
                         color: const Color(0xFFE9E9E9),
                         child: _camera?.value.isInitialized == true
                             ? _FaceUnlockCameraPreview(controller: _camera!)
-                            : const Center(child: CircularProgressIndicator()),
+                            : const Center(
+                                child: AnimatedDottedLoader(radius: 16),
+                              ),
                       ),
                     ),
                     AnimatedBuilder(
@@ -1140,7 +1232,7 @@ class _WelcomeHomePhoneScreenState
                   ),
                   const SizedBox(width: 18),
                   _BottomSquare(
-                    label: 'Unlock',
+                    label: 'Unlock Transfa',
                     onTap: validPhone
                         ? () =>
                               context.push(Routes.faceShotUnlock, extra: phone)
@@ -1245,10 +1337,15 @@ class _PhoneField extends StatelessWidget {
                   _PhoneInputFormatter(),
                 ],
                 style: AppTypography.subheading.copyWith(fontSize: 17),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   border: InputBorder.none,
                   isDense: true,
                   contentPadding: EdgeInsets.zero,
+                  hintText: 'example: 07032084888',
+                  hintStyle: AppTypography.body.copyWith(
+                    color: AppColors.textMuted,
+                    fontSize: 16,
+                  ),
                 ),
                 onChanged: (value) {
                   final formatted = _formatPhoneNumber(value);
@@ -1551,18 +1648,12 @@ class _ForgotPasscodeScreenState extends ConsumerState<ForgotPasscodeScreen> {
                           ),
                         ),
                         Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: const Color(0xFFD9D9D9)),
-                          ),
-                          alignment: Alignment.center,
-                          child: const Icon(
-                            Icons.arrow_forward_rounded,
-                            color: Colors.black,
-                            size: 18,
+                          width: 26,
+                          height: 26,
+                          child: SvgPicture.asset(
+                            Assets.ContinueRed,
+                            height: 26,
+                            width: 26,
                           ),
                         ),
                       ],
@@ -1619,10 +1710,7 @@ class _ForgotPasscodeScreenState extends ConsumerState<ForgotPasscodeScreen> {
                                   ? const SizedBox(
                                       width: 22,
                                       height: 22,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.2,
-                                        color: Colors.white,
-                                      ),
+                                      child: AnimatedDottedLoader(),
                                     )
                                   : Text(
                                       'Continue',
@@ -1803,7 +1891,7 @@ class _RecoveryStartkeyScreenState
                         child: SizedBox(
                           width: 26,
                           height: 26,
-                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                          child: AnimatedDottedLoader(),
                         ),
                       ),
                     )
@@ -1887,12 +1975,7 @@ class _RecoveryStartkeyScreenState
                           child: SizedBox(
                             width: 22,
                             height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                Color(0xFFF41E42),
-                              ),
-                            ),
+                            child: AnimatedDottedLoader(),
                           ),
                         ),
                       ),

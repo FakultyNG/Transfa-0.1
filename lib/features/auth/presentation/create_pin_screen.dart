@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:transfa/core/constants/assets.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/router/routes.dart';
 import '../../../core/security/app_lock_state.dart';
@@ -166,10 +167,7 @@ class _CreatePinScreenState extends ConsumerState<CreatePinScreen> {
                   child: SizedBox(
                     width: 22,
                     height: 22,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                    ),
+                    child: AnimatedDottedLoader(),
                   ),
                 ),
               )
@@ -251,13 +249,21 @@ class _Keypad extends StatelessWidget {
                 KeypadButton(digit: '0', onTap: () => onTap('0')),
                 SizedBox(
                   width: 78,
+                  height: 78,
                   child: showBack
-                      ? IconButton(
-                          onPressed: onBack,
-                          icon: const Icon(
-                            Icons.backspace_outlined,
-                            color: Colors.white,
-                            size: 26,
+                      ? Semantics(
+                          button: true,
+                          label: 'Delete passcode digit',
+                          child: GestureDetector(
+                            key: const Key('create-passcode-delete'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onBack,
+                            child: SvgPicture.asset(
+                              Assets.DeletePasscode,
+                              width: 78,
+                              height: 78,
+                              fit: BoxFit.contain,
+                            ),
                           ),
                         )
                       : const SizedBox.shrink(),

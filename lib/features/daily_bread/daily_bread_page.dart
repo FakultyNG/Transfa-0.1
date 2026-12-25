@@ -12,6 +12,7 @@ import 'package:transfa/features/daily_bread/daily_bread_provider.dart';
 import 'package:transfa/features/pop-ups/dailyBread/cashdrop_reward_config.dart';
 import 'package:transfa/features/pop-ups/dailyBread/cashdrop_reward_popup.dart';
 import 'package:transfa/shared/widgets/homeFab.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 class DailyBreadPage extends ConsumerWidget {
   const DailyBreadPage({super.key});
@@ -78,12 +79,10 @@ class DailyBreadPage extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   _buildBackdrop(),
-                  _buildStoryBox(),
-                  const SizedBox(height: 20),
                   dailyBread.when(
                     loading: () => const Padding(
                       padding: EdgeInsets.symmetric(vertical: 60),
-                      child: Center(child: CircularProgressIndicator()),
+                      child: Center(child: AnimatedDottedLoader()),
                     ),
                     error: (error, _) => Padding(
                       padding: const EdgeInsets.symmetric(
@@ -156,28 +155,26 @@ class DailyBreadPage extends ConsumerWidget {
             decoration: const BoxDecoration(gradient: _purpleWayGradient),
           ),
           Image.asset(Assets.usdBillHand, fit: BoxFit.cover),
+          Positioned(left: 0, right: 0, bottom: 32, child: _buildStoryBox()),
         ],
       ),
     );
   }
 
   Widget _buildStoryBox() {
-    return Transform.translate(
-      offset: const Offset(0, -70),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 30),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            _headerTitle,
-            style: const TextStyle(
-              fontFamily: 'Arial Rounded MT Bold',
-              fontSize: 30,
-              fontWeight: FontWeight.w600,
-              height: 1.25,
-              letterSpacing: 0.02,
-              color: _buttonBlack,
-            ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 30),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          _headerTitle,
+          style: const TextStyle(
+            fontFamily: 'Arial Rounded MT Bold',
+            fontSize: 30,
+            fontWeight: FontWeight.w600,
+            height: 1.25,
+            letterSpacing: 0.02,
+            color: _buttonBlack,
           ),
         ),
       ),
@@ -213,7 +210,7 @@ class DailyBreadPage extends ConsumerWidget {
     final cashValue = AppFormat.ngn(bread.cash.balance);
     final dataValue = bread.data.items.isNotEmpty
         ? bread.data.items.first.title
-        : '0/2GB';
+        : '0GB';
     final dataSubtitle = bread.data.items.isNotEmpty
         ? bread.data.items.first.subtitle
         : 'To create new memories.';
@@ -224,13 +221,19 @@ class DailyBreadPage extends ConsumerWidget {
     final feesValue = bread.fees.remaining.toString();
     final feesSubtitle = bread.fees.items.isNotEmpty
         ? bread.fees.items.first.subtitle
-        : '5 Free Payments. Anywhere.';
+        : '0 Free Payments. Anywhere.';
     final feesMessage = bread.fees.items.isNotEmpty
         ? bread.fees.items.first.description
         : null;
 
+    // Only open a reward popup when there is an available reward to show.
+    final hasGroceryReward = bread.grocery.items.isNotEmpty;
+    final hasCashReward = bread.cash.balance > 0;
+    final hasDataReward = bread.data.items.isNotEmpty;
+    final hasFeesReward = bread.fees.remaining > 0;
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
       child: Column(
         children: [
           Row(
@@ -244,15 +247,17 @@ class DailyBreadPage extends ConsumerWidget {
                   ),
                   value: groceryTitle,
                   label: 'Grocery',
-                  onTap: () => _openGrocery(
-                    context,
-                    ref,
-                    user,
-                    bread,
-                    rewardTitle: groceryTitle,
-                    rewardSubtitle: grocerySubtitle,
-                    rewardMessage: groceryMessage,
-                  ),
+                  onTap: hasGroceryReward
+                      ? () => _openGrocery(
+                          context,
+                          ref,
+                          user,
+                          bread,
+                          rewardTitle: groceryTitle,
+                          rewardSubtitle: grocerySubtitle,
+                          rewardMessage: groceryMessage,
+                        )
+                      : null,
                 ),
               ),
               const SizedBox(width: 14),
@@ -265,8 +270,14 @@ class DailyBreadPage extends ConsumerWidget {
                   ),
                   value: cashValue,
                   label: 'Cash',
-                  onTap: () =>
-                      _openCash(context, user, bread, rewardTitle: cashValue),
+                  onTap: hasCashReward
+                      ? () => _openCash(
+                          context,
+                          user,
+                          bread,
+                          rewardTitle: cashValue,
+                        )
+                      : null,
                 ),
               ),
             ],
@@ -279,14 +290,16 @@ class DailyBreadPage extends ConsumerWidget {
                   iconWidget: Image.asset(Assets.wifi, width: 30, height: 30),
                   value: dataValue,
                   label: 'Data',
-                  onTap: () => _openData(
-                    context,
-                    user,
-                    bread,
-                    rewardTitle: dataValue,
-                    rewardSubtitle: dataSubtitle,
-                    rewardMessage: dataMessage,
-                  ),
+                  onTap: hasDataReward
+                      ? () => _openData(
+                          context,
+                          user,
+                          bread,
+                          rewardTitle: dataValue,
+                          rewardSubtitle: dataSubtitle,
+                          rewardMessage: dataMessage,
+                        )
+                      : null,
                 ),
               ),
               const SizedBox(width: 14),
@@ -295,14 +308,16 @@ class DailyBreadPage extends ConsumerWidget {
                   iconWidget: Image.asset(Assets.fees, width: 30, height: 30),
                   value: feesValue,
                   label: 'Fees',
-                  onTap: () => _openFees(
-                    context,
-                    user,
-                    bread,
-                    rewardTitle: '$feesValue Fees',
-                    rewardSubtitle: feesSubtitle,
-                    rewardMessage: feesMessage,
-                  ),
+                  onTap: hasFeesReward
+                      ? () => _openFees(
+                          context,
+                          user,
+                          bread,
+                          rewardTitle: '$feesValue Fees',
+                          rewardSubtitle: feesSubtitle,
+                          rewardMessage: feesMessage,
+                        )
+                      : null,
                 ),
               ),
             ],

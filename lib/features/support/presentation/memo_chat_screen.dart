@@ -1,3 +1,4 @@
+import 'dart:ffi';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -54,6 +55,7 @@ class _MemoChatScreenState extends State<MemoChatScreen> {
               iconAsset: Assets.appIconSupport,
               title: 'Transfa Support',
               subtitle: 'Get the help you need.',
+              svg: true,
             ),
             const SizedBox(height: 18),
             Expanded(
@@ -85,11 +87,13 @@ class ChatHeaderCard extends StatelessWidget {
   final String iconAsset;
   final String title;
   final String subtitle;
+
   const ChatHeaderCard({
     super.key,
     required this.iconAsset,
     required this.title,
     required this.subtitle,
+    svg = false,
   });
 
   @override
@@ -115,7 +119,9 @@ class ChatHeaderCard extends StatelessWidget {
             SizedBox(
               width: 56,
               height: 56,
-              child: Image.asset(iconAsset, fit: BoxFit.contain),
+              child: svg == true
+                  ? Image.asset(iconAsset, fit: BoxFit.contain)
+                  : SvgPicture.asset(iconAsset, fit: BoxFit.contain),
             ),
             const SizedBox(height: 14),
             Text(

@@ -28,7 +28,7 @@ class ProfileScreen extends ConsumerWidget {
         : 'Transfa';
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
+      body: SafeArea(bottom: false,
         child: Stack(
           children: [
             ListView(

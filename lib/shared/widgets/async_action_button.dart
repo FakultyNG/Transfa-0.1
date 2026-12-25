@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 /// Wraps a tappable child with an async handler. While the handler runs, the
 /// child is replaced by an inline spinner and the tap is disabled. When the
@@ -11,8 +12,7 @@ class AsyncActionButton extends StatefulWidget {
   final Future<void> Function() onPressed;
   final Widget child;
 
-  /// Custom spinner to show while loading. Defaults to a white
-  /// [CircularProgressIndicator].
+  /// Custom loader to show while loading. Defaults to [AnimatedDottedLoader].
   final Widget? loadingChild;
 
   /// Optional: shown only while loading. If null, [loadingChild] is used.
@@ -67,10 +67,7 @@ class _AsyncActionButtonState extends State<AsyncActionButton> {
                     const SizedBox(
                       width: 22,
                       height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                      ),
+                      child: AnimatedDottedLoader(),
                     ))
               : widget.child,
         ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -72,7 +73,7 @@ class _WalletOverviewScreenState extends ConsumerState<WalletOverviewScreen> {
           padding: const EdgeInsets.symmetric(vertical: 16),
           children: [
             summary.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: AnimatedDottedLoader()),
               error: (error, _) =>
                   Text(userFacingError(error), style: AppTypography.bodyMuted),
               data: (item) => Column(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -51,7 +52,7 @@ class VirtualAccountSheet extends ConsumerWidget {
           dvaAsync.when(
             loading: () => const Padding(
               padding: EdgeInsets.symmetric(vertical: 32),
-              child: Center(child: CircularProgressIndicator()),
+              child: Center(child: AnimatedDottedLoader()),
             ),
             error: (e, _) => Text('Could not load account: $e'),
             data: (dva) => Container(

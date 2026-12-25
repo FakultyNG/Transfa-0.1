@@ -8,6 +8,7 @@ import 'package:transfa/features/pop-ups/chooseBank_popup.dart';
 import 'package:transfa/features/pop-ups/transfaDone_popup.dart';
 import 'package:transfa/shared/widgets/bank_logo.dart';
 import 'package:transfa/shared/widgets/transfa_logo.dart';
+import 'package:transfa/shared/widgets/pay_confirm_bubble.dart';
 
 // ============================================================
 // SINGLE ACCOUNT BOTTOM SHEET
@@ -61,6 +62,12 @@ class SingleAccountSheet extends StatefulWidget {
 
 class _SingleAccountSheetState extends State<SingleAccountSheet> {
   final TextEditingController _memoController = TextEditingController();
+
+  bool get _paymentFieldsFilled =>
+      (double.tryParse(widget.amount.replaceAll(',', '')) ?? 0) > 0 &&
+      widget.recipientName.trim().isNotEmpty &&
+      widget.accountNumber.trim().isNotEmpty &&
+      _selectedBankName.trim().isNotEmpty;
 
   double get _transactionFee => widget.transactionFee;
   double get _disputeProtection => widget.disputeProtection;
@@ -192,7 +199,7 @@ class _SingleAccountSheetState extends State<SingleAccountSheet> {
 
     return Container(
       height: (MediaQuery.of(context).size.height * 0.7),
-      padding: const EdgeInsets.all(20),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: const Color(0xFFFCFCFB).withValues(alpha: 0.5),
         borderRadius: const BorderRadius.only(
@@ -200,11 +207,12 @@ class _SingleAccountSheetState extends State<SingleAccountSheet> {
           topRight: Radius.circular(45),
         ),
       ),
-      child: ClipRRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-          child: Material(
-            color: Colors.transparent,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Material(
+          color: Colors.transparent,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
             child: Column(
               children: [
                 // Fixed Header
@@ -237,19 +245,12 @@ class _SingleAccountSheetState extends State<SingleAccountSheet> {
                       ),
                       GestureDetector(
                         onTap: () => Navigator.pop(context),
-                        child: Container(
+                        child: const SizedBox(
                           width: 40,
                           height: 40,
-                          decoration: BoxDecoration(
-                            color: const Color(
-                              0xFFFCFCFB,
-                            ).withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(35),
-                          ),
-                          alignment: Alignment.center,
-                          child: const Icon(
+                          child: Icon(
                             Icons.close_rounded,
-                            size: 16,
+                            size: 20,
                             color: Colors.black,
                           ),
                         ),
@@ -322,7 +323,7 @@ class _SingleAccountSheetState extends State<SingleAccountSheet> {
                               : null,
                           child: Container(
                             width: double.infinity,
-                            padding: const EdgeInsets.all(16),
+                            padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
                               color: const Color(0xFFFCFCFB),
                               borderRadius: BorderRadius.circular(35),
@@ -495,7 +496,7 @@ class _SingleAccountSheetState extends State<SingleAccountSheet> {
                                       color: Colors.black,
                                     ),
                                     decoration: const InputDecoration(
-                                      hintText: "Memo: what's the money for?",
+                                      hintText: "What's the money for?",
                                       hintStyle: TextStyle(
                                         fontFamily: 'Roboto',
                                         fontWeight: FontWeight.w400,
@@ -643,51 +644,53 @@ class _SingleAccountSheetState extends State<SingleAccountSheet> {
                                 thickness: 1,
                                 color: Color(0x08000000),
                               ),
-                              // Dispute Protection
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 16,
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Expanded(
-                                      child: Text(
-                                        'Dispute Protection',
-                                        style: TextStyle(
-                                          fontFamily: 'Roboto',
-                                          fontWeight: FontWeight.w400,
-                                          fontSize: 17,
-                                          letterSpacing: 0.02,
-                                          color: Color(0xFF8A8A8C),
+                              if (_disputeProtection > 0) ...[
+                                // Dispute Protection
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 16,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Expanded(
+                                        child: Text(
+                                          'Dispute Protection',
+                                          style: TextStyle(
+                                            fontFamily: 'Roboto',
+                                            fontWeight: FontWeight.w400,
+                                            fontSize: 17,
+                                            letterSpacing: 0.02,
+                                            color: Color(0xFF8A8A8C),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    RichText(
-                                      text: TextSpan(
-                                        children: [
-                                          TextSpan(
-                                            text:
-                                                '$symbol${_getMainAmount(_disputeProtection)}',
-                                            style: const TextStyle(
-                                              fontFamily: 'Roboto',
-                                              fontWeight: FontWeight.w400,
-                                              fontSize: 17,
-                                              letterSpacing: 0.02,
-                                              color: Colors.black,
+                                      RichText(
+                                        text: TextSpan(
+                                          children: [
+                                            TextSpan(
+                                              text:
+                                                  '$symbol${_getMainAmount(_disputeProtection)}',
+                                              style: const TextStyle(
+                                                fontFamily: 'Roboto',
+                                                fontWeight: FontWeight.w400,
+                                                fontSize: 17,
+                                                letterSpacing: 0.02,
+                                                color: Colors.black,
+                                              ),
                                             ),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const Divider(
-                                height: 1,
-                                thickness: 1,
-                                color: Color(0x08000000),
-                              ),
+                                const Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: Color(0x08000000),
+                                ),
+                              ],
                               // Total
                               Padding(
                                 padding: const EdgeInsets.symmetric(
@@ -743,19 +746,7 @@ class _SingleAccountSheetState extends State<SingleAccountSheet> {
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Container(
-                                  width: 58,
-                                  height: 58,
-                                  decoration: BoxDecoration(
-                                    border: Border.all(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.3,
-                                      ),
-                                      width: 3,
-                                    ),
-                                    borderRadius: BorderRadius.circular(58),
-                                  ),
-                                ),
+                                PayConfirmBubble(active: _paymentFieldsFilled),
                                 const SizedBox(height: 6),
                                 const Text(
                                   'Touch to Confirm',

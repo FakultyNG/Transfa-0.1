@@ -9,6 +9,7 @@ import 'package:camera/camera.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image/image.dart' as image_lib;
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 import 'dart:io';
 import 'dart:async';
 
@@ -563,7 +564,7 @@ class _IdentityVerificationScreenState
                         const SizedBox(
                           width: 250,
                           height: 250,
-                          child: Center(child: CircularProgressIndicator()),
+                          child: Center(child: AnimatedDottedLoader(radius: 18)),
                         )
                       else if (_isCapturing && _isCameraInitialized)
                         Stack(
@@ -611,7 +612,7 @@ class _IdentityVerificationScreenState
                       //       shape: BoxShape.circle,
                       //     ),
                       //     child: const Center(
-                      //       child: CircularProgressIndicator(
+                      //       child: AnimatedDottedLoader(
                       //         color: Color.fromARGB(255, 236, 235, 236),
                       //       ),
                       //     ),

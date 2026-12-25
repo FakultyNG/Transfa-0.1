@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -81,7 +82,7 @@ class _TransactionHistoryScreenState
           const SizedBox(height: 8),
           Expanded(
             child: txAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: AnimatedDottedLoader()),
               error: (_, _) => Center(
                 child: Text(
                   'Unable to load transaction history. Please try again.',

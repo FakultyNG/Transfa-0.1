@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -50,7 +51,7 @@ class _BeneficiariesScreenState extends ConsumerState<BeneficiariesScreen> {
           const SizedBox(height: 16),
           Expanded(
             child: beneficiaries.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: AnimatedDottedLoader()),
               error: (error, _) => Center(child: Text(userFacingError(error))),
               data: (items) => items.isEmpty
                   ? Center(
@@ -82,9 +83,7 @@ class _BeneficiariesScreenState extends ConsumerState<BeneficiariesScreen> {
                                 child: SizedBox(
                                   width: 22,
                                   height: 22,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.5,
-                                  ),
+                                  child: AnimatedDottedLoader(),
                                 ),
                               ),
                             ),

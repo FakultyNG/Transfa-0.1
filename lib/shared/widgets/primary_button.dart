@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
@@ -56,10 +57,7 @@ class PrimaryButton extends StatelessWidget {
                       ? const SizedBox(
                           width: 22,
                           height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.4,
-                            valueColor: AlwaysStoppedAnimation(Colors.white),
-                          ),
+                          child: AnimatedDottedLoader(),
                         )
                       : Row(
                           mainAxisSize: MainAxisSize.min,

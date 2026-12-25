@@ -13,6 +13,7 @@ class WallpaperScaffold extends StatelessWidget {
   final bool blur;
   final double darken;
   final String? wallpaper;
+  final bool safeAreaBottom;
 
   const WallpaperScaffold({
     super.key,
@@ -20,6 +21,7 @@ class WallpaperScaffold extends StatelessWidget {
     this.blur = false,
     this.darken = 0.45,
     this.wallpaper,
+    this.safeAreaBottom = true,
   });
 
   @override
@@ -40,7 +42,7 @@ class WallpaperScaffold extends StatelessWidget {
               )
             else
               Container(color: Colors.black.withValues(alpha: darken)),
-            SafeArea(child: body),
+            SafeArea(bottom: safeAreaBottom, child: body),
           ],
         ),
       ),

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/router/routes.dart';
 import '../../../core/security/app_lock_state.dart';
@@ -150,10 +151,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 loadingChild: const SizedBox(
                   width: 22,
                   height: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: AppColors.primary,
-                  ),
+                  child: AnimatedDottedLoader(),
                 ),
                 child: OutlinedButton.icon(
                   onPressed: null,

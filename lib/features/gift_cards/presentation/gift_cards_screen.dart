@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -49,7 +50,7 @@ class _GiftCardCatalogue extends ConsumerWidget {
         await ref.read(giftCardsProvider.future);
       },
       child: products.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(child: AnimatedDottedLoader()),
         error: (error, _) => _ErrorList(error: error),
         data: (items) => ListView.separated(
           padding: const EdgeInsets.symmetric(vertical: 16),
@@ -94,7 +95,7 @@ class _GiftCardHistory extends ConsumerWidget {
         await ref.read(giftCardPurchasesProvider.future);
       },
       child: purchases.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(child: AnimatedDottedLoader()),
         error: (error, _) => _ErrorList(error: error),
         data: (items) => items.isEmpty
             ? ListView(
@@ -157,7 +158,7 @@ class _PurchaseDetails extends ConsumerWidget {
       child: purchase.when(
         loading: () => const SizedBox(
           height: 240,
-          child: Center(child: CircularProgressIndicator()),
+          child: Center(child: AnimatedDottedLoader(radius: 16)),
         ),
         error: (error, _) => SizedBox(
           height: 240,
@@ -367,7 +368,7 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
               icon: refreshing
                   ? const SizedBox.square(
                       dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: AnimatedDottedLoader(radius: 7),
                     )
                   : const Icon(Icons.refresh_rounded),
               label: const Text('Refresh status'),

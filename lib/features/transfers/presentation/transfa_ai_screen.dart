@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../features/pop-ups/currency_popup.dart';
 import '../../../core/constants/assets.dart';
@@ -31,18 +32,12 @@ class _TransfaAiScreenState extends ConsumerState<TransfaAiScreen> {
   String _digits = '0';
   AmountCurrency _currency = AmountCurrency.ngn;
   String _memo = '';
-  String? _selectedTxName;
 
   void _toggle(TransfaAiView v) {
     if (_view != v) setState(() => _view = v);
   }
 
-  void _selectTx(String name) {
-    setState(() {
-      _selectedTxName = _selectedTxName == name ? null : name;
-    });
-    context.push('/transactions/$name');
-  }
+  void _selectTx(String name) => context.push('/transactions/$name');
 
   void _tap(String d) => setState(() {
     if (d == '.') {
@@ -94,6 +89,10 @@ class _TransfaAiScreenState extends ConsumerState<TransfaAiScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(45)),
+      ),
       builder: (context) => PaySheet(
         amount: _formatted,
         currency: AmountCurrency.ngn,
@@ -153,7 +152,6 @@ class _TransfaAiScreenState extends ConsumerState<TransfaAiScreen> {
                 ? _TodayView(
                     key: ValueKey('today_${_currency.code}'),
                     currency: _currency,
-                    selectedTxName: _selectedTxName,
                     onSelectTx: _selectTx,
                     transactions: ref.watch(transactionsProvider),
                   )
@@ -173,6 +171,7 @@ class _TransfaAiScreenState extends ConsumerState<TransfaAiScreen> {
           right: 24,
           bottom: 24,
           child: SafeArea(
+            bottom: false,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -200,14 +199,12 @@ class _TransfaAiScreenState extends ConsumerState<TransfaAiScreen> {
 
 class _TodayView extends StatefulWidget {
   final AmountCurrency currency;
-  final String? selectedTxName;
   final Function(String) onSelectTx;
   final AsyncValue<List<AppTransaction>> transactions;
 
   const _TodayView({
     super.key,
     required this.currency,
-    this.selectedTxName,
     required this.onSelectTx,
     required this.transactions,
   });
@@ -217,66 +214,7 @@ class _TodayView extends StatefulWidget {
 }
 
 class _TodayViewState extends State<_TodayView> {
-  final ScrollController _scrollController = ScrollController();
-  final Map<int, GlobalKey> _rowKeys = {};
-
-  /// `ValueNotifier` so only the two rows whose "isCentered" status flips
-  /// rebuild — not all transaction rows.
-  final ValueNotifier<int?> _centeredIndex = ValueNotifier<int?>(null);
-  bool _centeredUpdateScheduled = false;
-
   bool get _isUsd => widget.currency == AmountCurrency.usd;
-
-  @override
-  void initState() {
-    super.initState();
-    _scrollController.addListener(_onScroll);
-  }
-
-  @override
-  void dispose() {
-    _scrollController.removeListener(_onScroll);
-    _scrollController.dispose();
-    _centeredIndex.dispose();
-    super.dispose();
-  }
-
-  /// Throttled to one call per frame — protects the UI thread from being
-  /// flooded with `setState` calls during a fast drag.
-  void _onScroll() {
-    if (_centeredUpdateScheduled) return;
-    _centeredUpdateScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _centeredUpdateScheduled = false;
-      _updateCenteredIndex();
-    });
-  }
-
-  void _updateCenteredIndex() {
-    if (!mounted || _rowKeys.isEmpty) return;
-    final viewportHeight = MediaQuery.of(context).size.height;
-    final viewportCenter = viewportHeight / 2;
-    int? closestIndex;
-    double closestDelta = double.infinity;
-
-    _rowKeys.forEach((index, key) {
-      final ctx = key.currentContext;
-      if (ctx == null) return;
-      final box = ctx.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) return;
-      final position = box.localToGlobal(Offset.zero);
-      final rowCenter = position.dy + box.size.height / 2;
-      final delta = (rowCenter - viewportCenter).abs();
-      if (delta < closestDelta) {
-        closestDelta = delta;
-        closestIndex = index;
-      }
-    });
-
-    // Updating a ValueNotifier doesn't trigger a rebuild of this widget —
-    // only the listeners (the two affected rows) rebuild.
-    _centeredIndex.value = closestIndex;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -291,14 +229,7 @@ class _TodayViewState extends State<_TodayView> {
             .toList() ??
         const <_Tx>[];
 
-    // Ensure a GlobalKey exists for each row index (rebuilt when items change).
-    for (var i = 0; i < items.length; i++) {
-      _rowKeys.putIfAbsent(i, () => GlobalKey());
-    }
-    _rowKeys.removeWhere((index, _) => index >= items.length);
-
     return ListView(
-      controller: _scrollController,
       padding: EdgeInsets.zero,
       children: [
         _Hero(isUsd: _isUsd),
@@ -308,7 +239,7 @@ class _TodayViewState extends State<_TodayView> {
         if (widget.transactions.isLoading)
           const Padding(
             padding: EdgeInsets.all(36),
-            child: Center(child: CircularProgressIndicator()),
+            child: Center(child: AnimatedDottedLoader()),
           )
         else if (widget.transactions.hasError)
           Padding(
@@ -359,35 +290,23 @@ class _TodayViewState extends State<_TodayView> {
         physics: const NeverScrollableScrollPhysics(),
         padding: EdgeInsets.zero,
         itemCount: items.length,
-        itemBuilder: (context, i) {
-          final key = _rowKeys.putIfAbsent(i, () => GlobalKey());
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              KeyedSubtree(
-                key: key,
-                child: _TxRow(
-                  tx: items[i],
-                  index: i,
-                  centeredIndex: _centeredIndex,
-                  isSelected:
-                      widget.selectedTxName ==
-                      (items[i].transactionId ?? items[i].name),
-                  onTap: () => widget.onSelectTx(
-                    items[i].transactionId ?? items[i].name,
-                  ),
-                ),
+        itemBuilder: (context, i) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _TxRow(
+              tx: items[i],
+              onTap: () =>
+                  widget.onSelectTx(items[i].transactionId ?? items[i].name),
+            ),
+            if (i < items.length - 1)
+              const Divider(
+                height: 1,
+                indent: 80,
+                endIndent: 16,
+                color: Color(0xFFF0F0F0),
               ),
-              if (i < items.length - 1)
-                const Divider(
-                  height: 1,
-                  indent: 80,
-                  endIndent: 16,
-                  color: Color(0xFFF0F0F0),
-                ),
-            ],
-          );
-        },
+          ],
+        ),
       ),
     );
   }
@@ -550,35 +469,15 @@ class _Tx {
 }
 
 // ============================================================
-//  Transaction row — hover + scroll-centered highlight (perf-safe)
+//  Transaction row — dim hover and tap feedback
 // ============================================================
 
-/// Transaction row with hover + scroll-centered highlight.
-///
-/// `centeredIndex` is a `ValueNotifier<int?>` — the parent screen updates
-/// it from a throttled scroll listener. Each row only rebuilds when the
-/// notifier value changes, and `ValueListenableBuilder` limits the rebuild
-/// to that row.
-///
-/// Background priority (highest first):
-///   1. `isSelected`   → active tint (tap/selected by user)
-///   2. `isCentered`   → active tint (row closest to viewport center)
-///   3. `_hovered`     → hover tint (mouse only)
-///   4. otherwise      → transparent
+/// Transaction row with dim hover and tap feedback.
 class _TxRow extends StatefulWidget {
   final _Tx tx;
-  final int? index;
-  final ValueNotifier<int?>? centeredIndex;
-  final bool isSelected;
   final VoidCallback onTap;
 
-  const _TxRow({
-    required this.tx,
-    this.index,
-    this.centeredIndex,
-    required this.isSelected,
-    required this.onTap,
-  });
+  const _TxRow({required this.tx, required this.onTap});
 
   @override
   State<_TxRow> createState() => _TxRowState();
@@ -586,45 +485,39 @@ class _TxRow extends StatefulWidget {
 
 class _TxRowState extends State<_TxRow> {
   bool _hovered = false;
+  bool _pressed = false;
 
-  static const _activeTint = Color(0x0F000000); // black @ 6%
-  static const _hoverTint = Color(0x14000000); // black @ 8%
+  static const _interactionTint = Color(0x0A000000); // black @ 4%
 
   @override
-  Widget build(BuildContext context) {
-    final body = _buildRowBody(context);
+  Widget build(BuildContext context) => _wrapRow(_buildRowBody(context));
 
-    // Only rows with a `centeredIndex` participate in the scroll highlight.
-    if (widget.centeredIndex == null) {
-      return _wrapRow(body, isCentered: false);
-    }
-    return ValueListenableBuilder<int?>(
-      valueListenable: widget.centeredIndex!,
-      builder: (context, center, _) {
-        final isCentered = center == widget.index;
-        return _wrapRow(body, isCentered: isCentered);
-      },
-    );
+  void _handleTap() {
+    widget.onTap();
+    Future<void>.delayed(const Duration(milliseconds: 160), () {
+      if (mounted) setState(() => _pressed = false);
+    });
   }
 
-  Widget _wrapRow(Widget body, {required bool isCentered}) {
-    final tinted = widget.isSelected || isCentered
-        ? _activeTint
-        : (_hovered ? _hoverTint : Colors.transparent);
+  Widget _wrapRow(Widget body) {
+    final tint = _pressed || _hovered ? _interactionTint : Colors.transparent;
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
-        onTap: widget.onTap,
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: _handleTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
           curve: Curves.easeOut,
           margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
           decoration: BoxDecoration(
-            color: tinted,
+            color: tint,
             borderRadius: BorderRadius.circular(18),
           ),
           child: body,

@@ -5,8 +5,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 import 'package:transfa/shared/widgets/pressable_scale.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/constants/assets.dart';
 import '../../../core/router/routes.dart';
@@ -315,10 +315,15 @@ class _PhoneField extends StatelessWidget {
                   _PhoneInputFormatter(),
                 ],
                 style: AppTypography.subheading.copyWith(fontSize: 17),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   border: InputBorder.none,
                   isDense: true,
                   contentPadding: EdgeInsets.zero,
+                  hintText: 'example: 07032084888',
+                  hintStyle: AppTypography.body.copyWith(
+                    color: AppColors.textMuted,
+                    fontSize: 16,
+                  ),
                 ),
                 onChanged: (value) {
                   final formatted = _formatPhoneNumber(value);

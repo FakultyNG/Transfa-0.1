@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -108,7 +109,7 @@ class _SupportTicketScreenState extends ConsumerState<SupportTicketScreen> {
               loadingChild: const SizedBox(
                 width: 22,
                 height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
+                child: AnimatedDottedLoader(),
               ),
               child: IconButton(
                 tooltip: 'Close ticket',
@@ -120,7 +121,7 @@ class _SupportTicketScreenState extends ConsumerState<SupportTicketScreen> {
         ],
       ),
       body: ticket.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(child: AnimatedDottedLoader()),
         error: (error, _) => Center(child: Text(userFacingError(error))),
         data: (item) {
           final closed = item.status == 'closed';

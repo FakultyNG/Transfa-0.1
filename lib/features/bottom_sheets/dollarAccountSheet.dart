@@ -8,6 +8,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/transfa_logo.dart';
 import '../../../data/mock_api/currency.dart';
 import 'package:intl/intl.dart';
+import 'package:transfa/shared/widgets/pay_confirm_bubble.dart';
 
 // ============================================================
 // DOLLAR ACCOUNT FOUND BOTTOM SHEET
@@ -45,6 +46,12 @@ class DollarAccountSheet extends StatefulWidget {
 
 class _DollarAccountSheetState extends State<DollarAccountSheet> {
   final TextEditingController _memoController = TextEditingController();
+
+  bool get _paymentFieldsFilled =>
+      (double.tryParse(widget.amount.replaceAll(',', '')) ?? 0) > 0 &&
+      widget.recipientName.trim().isNotEmpty &&
+      widget.accountNumber.trim().isNotEmpty &&
+      widget.bankName.trim().isNotEmpty;
 
   // Mock user balance
   final double _userBalance = 200000.00;
@@ -116,19 +123,20 @@ class _DollarAccountSheetState extends State<DollarAccountSheet> {
 
     return Container(
       height: (MediaQuery.of(context).size.height * 0.7),
-      padding: const EdgeInsets.all(20),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFFFCFCFB).withOpacity(0.5),
+        color: const Color(0xFFFCFCFB).withValues(alpha: 0.5),
         borderRadius: const BorderRadius.only(
           topLeft: Radius.circular(45),
           topRight: Radius.circular(45),
         ),
       ),
-      child: ClipRRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-          child: Material(
-            color: Colors.transparent,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Material(
+          color: Colors.transparent,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
             child: Column(
               children: [
                 // Fixed Header
@@ -161,17 +169,12 @@ class _DollarAccountSheetState extends State<DollarAccountSheet> {
                       ),
                       GestureDetector(
                         onTap: () => Navigator.pop(context),
-                        child: Container(
+                        child: const SizedBox(
                           width: 40,
                           height: 40,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFCFCFB).withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(35),
-                          ),
-                          alignment: Alignment.center,
-                          child: const Icon(
+                          child: Icon(
                             Icons.close_rounded,
-                            size: 16,
+                            size: 20,
                             color: Colors.black,
                           ),
                         ),
@@ -618,51 +621,53 @@ class _DollarAccountSheetState extends State<DollarAccountSheet> {
                                 thickness: 1,
                                 color: Color(0x08000000),
                               ),
-                              // Dispute Protection (instead of Stamp Duty for USD)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 16,
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Expanded(
-                                      child: Text(
-                                        'Dispute Protection',
-                                        style: TextStyle(
-                                          fontFamily: 'Roboto',
-                                          fontWeight: FontWeight.w400,
-                                          fontSize: 17,
-                                          letterSpacing: 0.02,
-                                          color: Color(0xFF8A8A8C),
+                              if (widget.disputeProtection > 0) ...[
+                                // Dispute Protection (instead of Stamp Duty for USD)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 16,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Expanded(
+                                        child: Text(
+                                          'Dispute Protection',
+                                          style: TextStyle(
+                                            fontFamily: 'Roboto',
+                                            fontWeight: FontWeight.w400,
+                                            fontSize: 17,
+                                            letterSpacing: 0.02,
+                                            color: Color(0xFF8A8A8C),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    RichText(
-                                      text: TextSpan(
-                                        children: [
-                                          TextSpan(
-                                            text:
-                                                '$symbol${_getMainAmount(widget.disputeProtection)}',
-                                            style: const TextStyle(
-                                              fontFamily: 'Roboto',
-                                              fontWeight: FontWeight.w400,
-                                              fontSize: 17,
-                                              letterSpacing: 0.02,
-                                              color: Colors.black,
+                                      RichText(
+                                        text: TextSpan(
+                                          children: [
+                                            TextSpan(
+                                              text:
+                                                  '$symbol${_getMainAmount(widget.disputeProtection)}',
+                                              style: const TextStyle(
+                                                fontFamily: 'Roboto',
+                                                fontWeight: FontWeight.w400,
+                                                fontSize: 17,
+                                                letterSpacing: 0.02,
+                                                color: Colors.black,
+                                              ),
                                             ),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const Divider(
-                                height: 1,
-                                thickness: 1,
-                                color: Color(0x08000000),
-                              ),
+                                const Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: Color(0x08000000),
+                                ),
+                              ],
                               // Total
                               Padding(
                                 padding: const EdgeInsets.symmetric(
@@ -718,17 +723,7 @@ class _DollarAccountSheetState extends State<DollarAccountSheet> {
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Container(
-                                  width: 58,
-                                  height: 58,
-                                  decoration: BoxDecoration(
-                                    border: Border.all(
-                                      color: Colors.black.withOpacity(0.3),
-                                      width: 3,
-                                    ),
-                                    borderRadius: BorderRadius.circular(58),
-                                  ),
-                                ),
+                                PayConfirmBubble(active: _paymentFieldsFilled),
                                 const SizedBox(height: 6),
                                 const Text(
                                   'Touch to Confirm',

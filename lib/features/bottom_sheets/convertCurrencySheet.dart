@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
+import 'package:transfa/shared/widgets/pay_confirm_bubble.dart';
 import '../../../core/constants/assets.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/transfa_logo.dart';
@@ -50,6 +51,13 @@ class ConvertCurrencySheet extends StatefulWidget {
 
 class _ConvertCurrencySheetState extends State<ConvertCurrencySheet> {
   final TextEditingController _memoController = TextEditingController();
+
+  bool get _paymentFieldsFilled =>
+      (double.tryParse(widget.amount.replaceAll(',', '')) ?? 0) > 0 &&
+      widget.convertedAmount > 0 &&
+      widget.recipientName.trim().isNotEmpty &&
+      widget.accountNumber.trim().isNotEmpty &&
+      _selectedBankName.trim().isNotEmpty;
 
   // Mock user balance
   final double _userBalance = 25000000.00;
@@ -196,19 +204,20 @@ class _ConvertCurrencySheetState extends State<ConvertCurrencySheet> {
 
     return Container(
       height: (MediaQuery.of(context).size.height * 0.7),
-      padding: const EdgeInsets.all(20),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFFFCFCFB).withOpacity(0.5),
+        color: const Color(0xFFFCFCFB).withValues(alpha: 0.5),
         borderRadius: const BorderRadius.only(
           topLeft: Radius.circular(45),
           topRight: Radius.circular(45),
         ),
       ),
-      child: ClipRRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-          child: Material(
-            color: Colors.transparent,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Material(
+          color: Colors.transparent,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
             child: Column(
               children: [
                 // Fixed Header
@@ -241,17 +250,12 @@ class _ConvertCurrencySheetState extends State<ConvertCurrencySheet> {
                       ),
                       GestureDetector(
                         onTap: () => Navigator.pop(context),
-                        child: Container(
+                        child: const SizedBox(
                           width: 40,
                           height: 40,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFCFCFB).withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(35),
-                          ),
-                          alignment: Alignment.center,
-                          child: const Icon(
+                          child: Icon(
                             Icons.close_rounded,
-                            size: 16,
+                            size: 20,
                             color: Colors.black,
                           ),
                         ),
@@ -844,17 +848,7 @@ class _ConvertCurrencySheetState extends State<ConvertCurrencySheet> {
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Container(
-                                  width: 58,
-                                  height: 58,
-                                  decoration: BoxDecoration(
-                                    border: Border.all(
-                                      color: Colors.black.withOpacity(0.3),
-                                      width: 3,
-                                    ),
-                                    borderRadius: BorderRadius.circular(58),
-                                  ),
-                                ),
+                                PayConfirmBubble(active: _paymentFieldsFilled),
                                 const SizedBox(height: 6),
                                 const Text(
                                   'Touch to Confirm',

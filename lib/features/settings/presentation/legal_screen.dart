@@ -18,6 +18,7 @@ class LegalScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
+        bottom: false,
         child: Stack(
           children: [
             ListView(
@@ -60,18 +61,18 @@ class LegalScreen extends StatelessWidget {
                 const SizedBox(height: 36),
 
                 // 2. Free-floating headline (no card behind it).
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Text(
-                    'Transfa is a mobile financial service incorporated in the state of Delaware, U.S.',
-                    style: AppTypography.displayMedium.copyWith(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 20,
-                      height: 1.35,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 36),
+                // Padding(
+                //   padding: const EdgeInsets.symmetric(horizontal: 6),
+                //   child: Text(
+                //     'Transfa is a mobile financial service incorporated in the state of Delaware, U.S.',
+                //     style: AppTypography.displayMedium.copyWith(
+                //       fontWeight: FontWeight.w600,
+                //       fontSize: 20,
+                //       height: 1.35,
+                //     ),
+                //   ),
+                // ),
+                // const SizedBox(height: 36),
 
                 // 3. Verified Worldwide card — red rosette badge.
                 GlassCard(
@@ -98,7 +99,7 @@ class LegalScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 18),
                       Text(
-                        'Transfa enables people and businesses to complete transactions in Naira and U.S. Dollars.',
+                        'Transfa enables people and businesses to complete transactions in Naira.',
                         style: AppTypography.body.copyWith(
                           fontSize: 17,
                           color: AppColors.textPrimary,
@@ -107,7 +108,7 @@ class LegalScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 18),
                       Text(
-                        'Our banking partners and service providers are regulated by FinCen, CBN, and EuroCen.',
+                        'Our banking partners and service providers are regulated by CBN.',
                         style: AppTypography.body.copyWith(
                           fontSize: 17,
                           color: AppColors.textPrimary,

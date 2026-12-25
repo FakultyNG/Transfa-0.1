@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/constants/assets.dart';
 import '../../../core/router/routes.dart';
@@ -141,12 +142,13 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
+        bottom: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
           child: Column(
             children: [
               const ChatHeaderCard(
-                iconAsset: Assets.appIconSupport,
+                iconAsset: Assets.transfaSupportHome,
                 title: 'Transfa Support',
                 subtitle: 'Get the help you need.',
               ),
@@ -177,7 +179,7 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
   }
 
   Widget _conversation() {
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loading) return const Center(child: AnimatedDottedLoader());
     if (_error != null) {
       return Center(
         child: Column(
@@ -240,10 +242,7 @@ class _ChatSendSpinner extends StatelessWidget {
       child: const SizedBox(
         width: 22,
         height: 22,
-        child: CircularProgressIndicator(
-          strokeWidth: 2.5,
-          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-        ),
+        child: AnimatedDottedLoader(),
       ),
     );
   }

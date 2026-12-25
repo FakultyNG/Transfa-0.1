@@ -12,6 +12,7 @@ import 'package:transfa/data/repositories/repositories.dart';
 import 'package:transfa/features/daily_bread/daily_bread_provider.dart';
 import 'package:transfa/features/pop-ups/dailyBread/verify_nin_popup.dart';
 import 'package:transfa/shared/widgets/async_action_button.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 class UnlockDailyCashPage extends ConsumerStatefulWidget {
   const UnlockDailyCashPage({super.key, this.avatarUrl});
@@ -97,7 +98,7 @@ class _UnlockDailyCashPageState extends ConsumerState<UnlockDailyCashPage> {
     if (_redirecting || _checkingAccess) {
       return const Scaffold(
         backgroundColor: _boardWhite,
-        body: Center(child: CircularProgressIndicator()),
+        body: Center(child: AnimatedDottedLoader()),
       );
     }
 
@@ -417,10 +418,7 @@ class _UnlockDailyCashPageState extends ConsumerState<UnlockDailyCashPage> {
                     loadingChild: const SizedBox(
                       width: 22,
                       height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        valueColor: AlwaysStoppedAnimation<Color>(_buttonBlack),
-                      ),
+                      child: AnimatedDottedLoader(),
                     ),
                     child: AnimatedOpacity(
                       duration: const Duration(milliseconds: 200),

@@ -40,6 +40,7 @@ class WalletWidgetScreen extends StatelessWidget {
     return WallpaperScaffold(
       darken: 0.50,
       blur: false,
+      safeAreaBottom: false,
       body: Padding(
         padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
         child: Column(
@@ -154,7 +155,8 @@ class WalletWidgetScreen extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 HomeFab(onTap: () => context.go(Routes.dashboard)),
-                Add(onTap: () => context.go(Routes.addMoney)),
+                SizedBox.shrink(),
+                // Add(onTap: () => context.go(Routes.addMoney)),
               ],
             ),
           ],

@@ -26,7 +26,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: const Color(0xFFEEEEF1),
-    body: SafeArea(
+    body: SafeArea(bottom: false,
       child: Stack(
         children: [
           ListView(

@@ -9,6 +9,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image/image.dart' as image_lib;
 import 'package:go_router/go_router.dart';
 import 'package:transfa/features/pop-ups/transfaAccountFound_popup.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../core/constants/assets.dart';
 import '../../core/router/routes.dart';
@@ -591,7 +592,7 @@ class _CashDropFace extends StatelessWidget {
                   ? _CashDropCameraPreview(controller: cameraController!)
                   : cameraLoading
                   ? const Center(
-                      child: CircularProgressIndicator(color: Colors.white),
+                      child: AnimatedDottedLoader(),
                     )
                   : profileUrl == null || profileUrl!.isEmpty
                   ? const Icon(

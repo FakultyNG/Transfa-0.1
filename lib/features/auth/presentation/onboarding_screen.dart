@@ -39,14 +39,25 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       backgroundColor: AppColors.backgroundAlt,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(28, 8, 28, 32),
+          padding: const EdgeInsets.fromLTRB(28, 98, 28, 32),
           child: Column(
             children: [
-              Expanded(
-                flex: 5,
-                child: AnimatedBuilder(
-                  animation: _orbit,
-                  builder: (_, _) => _OrbitHero(angle: _orbit.value * 2 * pi),
+              // Expanded(
+              //   flex: 5,
+              //   child: AnimatedBuilder(
+              //     animation: _orbit,
+              //     builder: (_, _) => _OrbitHero(angle: _orbit.value * 2 * pi),
+              //   ),
+              // ),
+              Container(
+                height: 258,
+                width: 243,
+                child: GestureDetector(
+                  child: SvgPicture.asset(
+                    Assets.Group,
+                    height: 258,
+                    width: 243,
+                  ),
                 ),
               ),
               const Expanded(flex: 6, child: _FeatureList()),
@@ -62,60 +73,60 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 }
 
-class _OrbitHero extends StatelessWidget {
-  final double angle;
-  const _OrbitHero({required this.angle});
+// class _OrbitHero extends StatelessWidget {
+//   final double angle;
+//   const _OrbitHero({required this.angle});
 
-  @override
-  Widget build(BuildContext context) {
-    // Faded floating brand bubbles around the central "t" mark.
-    final orbitIcons = const [
-      _OrbitIcon(asset: Assets.faceShot1),
-      _OrbitIcon(asset: Assets.OpenAI),
-      _OrbitIcon(asset: Assets.faceShot3),
-      _OrbitIcon(asset: Assets.tiktok),
-      _OrbitIcon(asset: Assets.heart),
-      _OrbitIcon(asset: Assets.Apple),
-      _OrbitIcon(asset: Assets.faceShot2),
-      _OrbitIcon(asset: Assets.Airplane),
-    ];
-    return LayoutBuilder(
-      builder: (_, c) {
-        final r = min(c.maxWidth, c.maxHeight) * 0.28;
-        return Stack(
-          alignment: Alignment.center,
-          children: [
-            for (var i = 0; i < orbitIcons.length; i++)
-              Transform.translate(
-                offset: Offset(
-                  r * cos(angle + i * (2 * pi / orbitIcons.length)),
-                  r * sin(angle + i * (2 * pi / orbitIcons.length)),
-                ),
-                child: Opacity(opacity: 1, child: orbitIcons[i]),
-              ),
-            const TransfaLogo(size: 84),
-          ],
-        );
-      },
-    );
-  }
-}
+//   @override
+//   Widget build(BuildContext context) {
+//     // Faded floating brand bubbles around the central "t" mark.
+//     final orbitIcons = const [
+//       _OrbitIcon(asset: Assets.faceShot1),
+//       _OrbitIcon(asset: Assets.OpenAI),
+//       _OrbitIcon(asset: Assets.faceShot3),
+//       _OrbitIcon(asset: Assets.tiktok),
+//       _OrbitIcon(asset: Assets.heart),
+//       _OrbitIcon(asset: Assets.Apple),
+//       _OrbitIcon(asset: Assets.faceShot2),
+//       _OrbitIcon(asset: Assets.Airplane),
+//     ];
+//     return LayoutBuilder(
+//       builder: (_, c) {
+//         final r = min(c.maxWidth, c.maxHeight) * 0.28;
+//         return Stack(
+//           alignment: Alignment.center,
+//           children: [
+//             for (var i = 0; i < orbitIcons.length; i++)
+//               Transform.translate(
+//                 offset: Offset(
+//                   r * cos(angle + i * (2 * pi / orbitIcons.length)),
+//                   r * sin(angle + i * (2 * pi / orbitIcons.length)),
+//                 ),
+//                 child: Opacity(opacity: 1, child: orbitIcons[i]),
+//               ),
+//             const TransfaLogo(size: 84),
+//           ],
+//         );
+//       },
+//     );
+//   }
+// }
 
-class _OrbitIcon extends StatelessWidget {
-  final String asset;
-  const _OrbitIcon({required this.asset});
+// class _OrbitIcon extends StatelessWidget {
+//   final String asset;
+//   const _OrbitIcon({required this.asset});
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 60,
-      height: 60,
+//   @override
+//   Widget build(BuildContext context) {
+//     return Container(
+//       width: 60,
+//       height: 60,
 
-      padding: const EdgeInsets.all(8),
-      child: SvgPicture.asset(asset, fit: BoxFit.contain),
-    );
-  }
-}
+//       padding: const EdgeInsets.all(8),
+//       child: SvgPicture.asset(asset, fit: BoxFit.contain),
+//     );
+//   }
+// }
 
 class _FeatureList extends StatelessWidget {
   const _FeatureList();
@@ -124,20 +135,21 @@ class _FeatureList extends StatelessWidget {
   Widget build(BuildContext context) {
     const items = [
       _Feature(
-        asset: Assets.cashDropBlue,
+        asset: Assets.CashDropGreen,
         title: 'CashDrop',
-        subtitle: 'Your face is your account number.',
+        subtitle: 'Get paid with your face. Anywhere on earth.',
       ),
       _Feature(
-        asset: Assets.spendCurrency,
-        title: 'Live Life',
-        subtitle: 'Travel, study, and shop in Naira.',
-      ),
-      _Feature(
-        asset: Assets.China_Flag,
-        title: 'Pay Suppliers',
+        asset: Assets.CashStackgreen,
+        title: 'Daily Bread',
         subtitle:
-            'Pay Chinese suppliers & global businesses directly from your Naira balance.',
+            'Earn cash, trips, data, grocery, and unlimited rewards. Everyday.',
+      ),
+      _Feature(
+        asset: Assets.transfaAirMood,
+        title: 'Transfa',
+        subtitle:
+            'Transfa is an easy way to earn money when you pay at the market, online, and in apps.',
       ),
     ];
     return Column(

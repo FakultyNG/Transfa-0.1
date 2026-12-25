@@ -6,6 +6,7 @@ import 'package:transfa/core/constants/assets.dart';
 import 'package:transfa/core/router/routes.dart';
 import 'package:transfa/core/utils/error_messages.dart';
 import 'package:transfa/shared/widgets/async_action_button.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../data/models/residence.dart';
 import 'residence_config.dart';
@@ -381,7 +382,7 @@ class _ResidencePageState extends ConsumerState<ResidencePage> {
     return asyncResidence.when(
       loading: () => const Padding(
         padding: EdgeInsets.symmetric(vertical: 80),
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(child: AnimatedDottedLoader()),
       ),
       error: (error, _) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 60, horizontal: 20),

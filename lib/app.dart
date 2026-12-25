@@ -81,17 +81,20 @@ class _TransfaAppState extends ConsumerState<TransfaApp>
     _lockOnResume = false;
     final user = ref.read(currentUserProvider);
     if (user == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (ref.read(unlockOverlayActiveProvider)) return;
       final router = ref.read(goRouterProvider);
       final path = router.routerDelegate.currentConfiguration.uri.path;
-      if (path == Routes.unlockPasscode || path.startsWith('/unlock/')) return;
+      if (path.startsWith('/unlock/')) return;
 
-      if (!path.startsWith('/unlock/') && path != '/') {
-        ref.read(pendingAuthenticatedRouteProvider.notifier).state = path;
-      }
-
-      router.go(Routes.unlockPasscode, extra: user.phone);
+      // Push the passcode gate on top of the current navigation stack instead
+      // of replacing the stack with go(). Pages, dialogs, and bottom sheets
+      // stay mounted underneath and reappear untouched once unlocked.
+      ref.read(unlockOverlayActiveProvider.notifier).state = true;
+      unawaited(
+        router.push('${Routes.unlockPasscode}?resume=1', extra: user.phone),
+      );
     });
   }
 

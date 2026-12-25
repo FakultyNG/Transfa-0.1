@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:transfa/features/notifications/presentation/notifications_screen.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/constants/assets.dart';
 import '../../../core/router/routes.dart';
@@ -201,6 +202,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         user: user,
                         balance: balance,
                         showAddMoney: showAddMoney,
+                        onTap: () =>
+                            _showViewBalancePopup(context, ref, user, balance),
                         onAddMoney: () => _openAddMoney(context, user, balance),
                       ),
                       const SizedBox(height: 32), // Equal spacing
@@ -328,30 +331,28 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Future<void> _openAddMoney(
-    BuildContext context,
-    AppUser? user,
-    num balance,
-  ) async {
+  void _openAddMoney(BuildContext context, AppUser? user, num balance) {
     if (!_addMoneyClicked && (user?.showAddMoney ?? true)) {
       setState(() => _addMoneyClicked = true);
       final updated = user?.copyWith(showAddMoney: false);
       if (updated != null) {
         ref.read(currentUserProvider.notifier).state = updated;
       }
-      try {
-        await ref.read(walletRepositoryProvider).markAddMoneyClicked();
-        ref.invalidate(profileProvider);
-      } catch (error) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
-        }
-      }
+      unawaited(_markAddMoneyClicked());
     }
-    if (context.mounted) {
-      await _showViewBalancePopup(context, ref, user, balance);
+    _showViewBalancePopup(context, ref, user, balance);
+  }
+
+  Future<void> _markAddMoneyClicked() async {
+    try {
+      await ref.read(walletRepositoryProvider).markAddMoneyClicked();
+      ref.invalidate(profileProvider);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      }
     }
   }
 
@@ -382,7 +383,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           onPopInvokedWithResult: (didPop, _) {
             if (didPop && !requestFinished) dismissedByUser = true;
           },
-          child: const Center(child: CircularProgressIndicator()),
+          child: const Center(child: AnimatedDottedLoader(radius: 18)),
         );
       },
     );
@@ -460,12 +461,14 @@ class _BalanceWidget extends StatelessWidget {
   final AppUser? user;
   final num balance;
   final bool showAddMoney;
+  final VoidCallback? onTap;
   final VoidCallback? onAddMoney;
 
   const _BalanceWidget({
     required this.user,
     required this.balance,
     required this.showAddMoney,
+    this.onTap,
     this.onAddMoney,
   });
 
@@ -481,7 +484,7 @@ class _BalanceWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onAddMoney,
+      onTap: onTap,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(32),
         child: BackdropFilter(
@@ -489,7 +492,7 @@ class _BalanceWidget extends StatelessWidget {
           child: Container(
             width: double.infinity,
             height: 190,
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 20), // Equal padding
+            padding: const EdgeInsets.fromLTRB(30, 30, 30, 30), // Equal padding
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(45),
@@ -512,7 +515,7 @@ class _BalanceWidget extends StatelessWidget {
                   ),
                   child: ClipOval(child: _ProfileImage(url: user?.avatarUrl)),
                 ),
-                const SizedBox(height: 8), // Space between photo and balance
+                const SizedBox(height: 20), // Space between photo and balance
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -528,7 +531,7 @@ class _BalanceWidget extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (showAddMoney) // Only show if balance < N50k
+                    if (showAddMoney) // Hidden after the first Add Money click
                       GestureDetector(
                         onTap: onAddMoney,
                         child: Container(
@@ -552,6 +555,24 @@ class _BalanceWidget extends StatelessWidget {
                           ),
                         ),
                       ),
+                    if (showAddMoney) const SizedBox(width: 12),
+                    GestureDetector(
+                      onTap: onTap,
+                      behavior: HitTestBehavior.opaque,
+                      child: SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: SvgPicture.asset(
+                            Assets.menu,
+                            width: 26,
+                            height: 26,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ],

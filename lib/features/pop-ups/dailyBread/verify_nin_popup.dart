@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:transfa/core/constants/assets.dart';
-import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 import 'package:transfa/shared/widgets/transfa_logo.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 class VerifyNinPopup extends StatefulWidget {
   final String otpReference;
@@ -328,10 +328,7 @@ class _VerifyNinPopupState extends State<VerifyNinPopup>
           child: SizedBox(
             width: 26,
             height: 26,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.5,
-              valueColor: AlwaysStoppedAnimation<Color>(_buttonBlack),
-            ),
+            child: AnimatedDottedLoader(),
           ),
         ),
       );

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:transfa/shared/widgets/animated_dotted_loader.dart';
 
 import '../../../core/constants/assets.dart';
 import '../../../core/router/routes.dart';
@@ -64,7 +65,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
     final biometricEnabled = biometric.value?.enabled ?? false;
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
+      body: SafeArea(bottom: false,
         child: Stack(
           children: [
             ListView(
@@ -185,8 +186,8 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
   }
 }
 
-/// Pill row with an inline switch. When [busy] is true, the switch is
-/// replaced by a small `CircularProgressIndicator` and the row disables.
+/// Pill row with the privacy screen's image toggle. When [busy] is true, the
+/// toggle is replaced by a small `AnimatedDottedLoader` and the row disables.
 class _PillToggle extends StatelessWidget {
   final Widget icon;
   final String label;
@@ -203,52 +204,47 @@ class _PillToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 68,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(40),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 6,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          SizedBox(width: 44, height: 44, child: Center(child: icon)),
-          const SizedBox(width: 5),
-          Expanded(
-            child: Text(
-              label,
-              style: AppTypography.subheading.copyWith(fontSize: 17),
+    return GestureDetector(
+      onTap: onChanged == null ? null : () => onChanged!(!value),
+      child: Container(
+        height: 68,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(40),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 6,
+              offset: const Offset(0, 3),
             ),
-          ),
-          SizedBox(
-            width: 48,
-            height: 28,
-            child: Center(
-              child: busy
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: AppColors.success,
-                      ),
-                    )
-                  : Switch.adaptive(
-                      value: value,
-                      activeThumbColor: Colors.white,
-                      activeTrackColor: AppColors.success,
-                      onChanged: onChanged,
-                    ),
+          ],
+        ),
+        child: Row(
+          children: [
+            SizedBox(width: 44, height: 44, child: Center(child: icon)),
+            const SizedBox(width: 5),
+            Expanded(
+              child: Text(
+                label,
+                style: AppTypography.subheading.copyWith(fontSize: 17),
+              ),
             ),
-          ),
-        ],
+            if (busy)
+              const SizedBox(
+                width: 22,
+                height: 22,
+                child: AnimatedDottedLoader(),
+              )
+            else
+              SvgPicture.asset(
+                value ? Assets.toggleOn : Assets.toggleOff,
+                width: 51,
+                height: 31,
+                fit: BoxFit.contain,
+              ),
+          ],
+        ),
       ),
     );
   }
